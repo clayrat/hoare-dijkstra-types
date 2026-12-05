@@ -175,11 +175,19 @@ addresses, computed addresses, and calls and loops over the heap.
   beyond the machine `int` in both evaluators (a sum over `2^80`,
   addresses `2^70`) and in the solver; `decimal` and `decimal_of`, mapped
   to Zarith, against their definitions.
-- [reference/](reference/): a native reference written by hand,
-  [hoare_native.ml](reference/hoare_native.ml), over the native logic and
-  solver of lecture 9 — names, both checkers, algorithm 2, numbering,
-  Known, the translation, algorithm 1, both oracles over an oracle, the
-  heap variant; not inference and not the ANF evaluator. `make test`
+- [reference/](reference/): a native reference written by hand over the
+  native logic and solver of lecture 9, in seven files:
+  [native_std.ml](reference/native_std.ml) — what it takes from lecture 9,
+  shared helpers, the formulas of wp, the state variables and the
+  primitives, names; [native_anf.ml](reference/native_anf.ml) — the
+  language with a state, its checker, algorithm 2;
+  [native_while.ml](reference/native_while.ml) — WHILE commands,
+  numbering, Known, the terms of algorithm 1;
+  [native_translate.ml](reference/native_translate.ml) — the translation;
+  [native_vc.ml](reference/native_vc.ml) — algorithm 1;
+  [native_oracle.ml](reference/native_oracle.ml) — both oracles over an
+  oracle; [native_heap.ml](reference/native_heap.ml) — the heap variant.
+  Not inference and not the ANF evaluator. `make test`
   compares it with the extract ([diff.ml](reference/diff.ml)) on every
   WHILE program, every program with a state and every triple of the
   heap of the examples and of `Tests.v`, under four oracles, and on 32

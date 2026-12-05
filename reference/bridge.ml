@@ -19,7 +19,17 @@
 module Big = Z
 
 open Hoare
-module N = Hoare_native
+
+(* The native reference, its files as one module. *)
+module N = struct
+  include Native_std
+  include Native_anf
+  include Native_while
+  include Native_translate
+  include Native_vc
+  include Native_oracle
+  include Native_heap
+end
 
 (* ---- the logic ---- *)
 

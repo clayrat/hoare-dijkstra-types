@@ -1,4 +1,4 @@
-(* The differential test: the native reference (hoare_native.ml) against
+(* The differential test: the native reference (native_*.ml) against
    the extract on every example of the lecture and the inputs of
    Tests.v.
 
@@ -51,7 +51,7 @@
 module Big = Z
 
 open Hoare
-module N = Hoare_native
+module N = Bridge.N
 open Bridge
 
 (* ---- the checks ---- *)

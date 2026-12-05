@@ -98,9 +98,12 @@ result compiles, so the files keep their names.
 | `reference/Makefile` | liquid-refinement-types, `reference/Makefile` | `4f92ec0` | the variables `EXTRACTED` and `REFERENCE_BUILT`, the targets and the flags of warnings as there; `liquid_native.ml` and `smt.ml` are compiled from the submodule into `_build/native`, never copied; the extract is `hoare.ml`; no `smttest` |
 | `reference/bridge.ml`, `reference/diff.ml`, `reference/smtcheck.ml` | liquid-refinement-types, the same files | `4f92ec0` | the translation of terms and formulas, the frame of the checks and the comparison of verdicts by their evidence as there; new: the translation of labels, WHILE programs, programs with a state, contracts and triples of the heap, the examples and the inputs of `Tests.v`, the comparisons of lecture 10, the list of the known divergences of the two solvers of lecture 9 |
 
-`reference/hoare_native.ml` is new, written by hand after the files of
-`theories/`; it uses the logic and the solver of `reference/liquid_native.ml`
-of the submodule, compiled as they are, and `reference/smtcheck.ml` uses
+`reference/native_std.ml`, `reference/native_anf.ml`,
+`reference/native_while.ml`, `reference/native_translate.ml`,
+`reference/native_vc.ml`, `reference/native_oracle.ml` and
+`reference/native_heap.ml`, the native reference, are new, written by hand
+after the files of `theories/`; they use the logic and the solver of
+`reference/liquid_native.ml` of the submodule, compiled as they are, and `reference/smtcheck.ml` uses
 `reference/smt.ml` of the submodule the same way.
 
 ## Taken as a pattern only

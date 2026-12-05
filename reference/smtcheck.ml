@@ -8,7 +8,7 @@
    directly, the heap triples — is written in SMT-LIB into _build/smt
    and decided by every solver named in SOLVERS (by default z3 and cvc5)
    that is installed, and by both difference solvers of lecture 9, the
-   one of the extract (prove) and the native one (Hoare_native.prove):
+   one of the extract (prove) and the native one (Native_std.prove):
    - Proved, on either side, must be unsat for every solver;
    - Refuted, on either side, must be sat;
    - the model of every sat answer, read back, must falsify the
@@ -31,7 +31,7 @@
 module Big = Z
 
 open Hoare
-module N = Hoare_native
+module N = Bridge.N
 module L = Liquid_native
 open Bridge
 

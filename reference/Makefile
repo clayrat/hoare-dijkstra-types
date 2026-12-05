@@ -27,8 +27,10 @@ extract:
 # The native reference is self-contained: it is compiled first, on its
 # own, into _build/native, where the extract is never visible, so that a
 # use of anything of the extract would fail to compile.  It is
-# hoare_native.ml over the native reference of lecture 9
-# (liquid_native.ml: the logic and the solver), with smt.ml of lecture 9,
+# native_std.ml, native_anf.ml, native_while.ml, native_translate.ml,
+# native_vc.ml, native_oracle.ml and native_heap.ml, in this order, over
+# the native reference of lecture 9 (liquid_native.ml: the logic and the
+# solver), with smt.ml of lecture 9,
 # the translation of its obligations into SMT-LIB; both come from the
 # submodule and are compiled into _build/native, the submodule untouched.
 # bridge.ml, diff.ml and smtcheck.ml see both; hoare.ml, the extract, is
@@ -39,12 +41,13 @@ extract:
 WARNINGS := -w +A-4-40-41-42-44-45-70 -warn-error +A -strict-sequence -strict-formats
 OCAMLC := $(OCAMLFIND) ocamlc -package zarith
 NATIVE := _build/native
+OURS := native_std native_anf native_while native_translate native_vc native_oracle native_heap
 
 native:
 	mkdir -p $(NATIVE)
 	$(OCAMLC) $(WARNINGS) -c -o $(NATIVE)/liquid_native $(LIQUID)/liquid_native.ml
 	$(OCAMLC) $(WARNINGS) -I $(NATIVE) -c -o $(NATIVE)/smt $(LIQUID)/smt.ml
-	$(OCAMLC) $(WARNINGS) -I $(NATIVE) -c -o $(NATIVE)/hoare_native hoare_native.ml
+	for m in $(OURS); do $(OCAMLC) $(WARNINGS) -I $(NATIVE) -c -o $(NATIVE)/$$m $$m.ml || exit 1; done
 
 bridge: native $(PREPARE)
 	cp $(GENERATED)/hoare.ml $(GENERATED)/hoare.mli _build/
@@ -58,7 +61,7 @@ test: difftest
 
 difftest: $(BRIDGE)
 	$(OCAMLC) $(WARNINGS) -I _build -I $(NATIVE) -c -o _build/diff diff.ml
-	$(OCAMLC) -linkpkg _build/hoare.cmo $(NATIVE)/liquid_native.cmo $(NATIVE)/hoare_native.cmo _build/bridge.cmo \
+	$(OCAMLC) -linkpkg _build/hoare.cmo $(NATIVE)/liquid_native.cmo $(OURS:%=$(NATIVE)/%.cmo) _build/bridge.cmo \
 	  _build/diff.cmo -o _build/diff
 	_build/diff
 
@@ -67,7 +70,7 @@ difftest: $(BRIDGE)
 # make test.  The SMT-LIB scripts are kept in _build/smt.
 smt: $(BRIDGE)
 	$(OCAMLC) $(WARNINGS) -I _build -I $(NATIVE) -c -o _build/smtcheck smtcheck.ml
-	$(OCAMLC) -linkpkg _build/hoare.cmo $(NATIVE)/liquid_native.cmo $(NATIVE)/smt.cmo $(NATIVE)/hoare_native.cmo \
+	$(OCAMLC) -linkpkg _build/hoare.cmo $(NATIVE)/liquid_native.cmo $(NATIVE)/smt.cmo $(OURS:%=$(NATIVE)/%.cmo) \
 	  _build/bridge.cmo _build/smtcheck.cmo -o _build/smtcheck
 	cd _build && SOLVERS="$(SOLVERS)" ./smtcheck
 
