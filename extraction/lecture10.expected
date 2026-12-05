@@ -1,0 +1,414 @@
+
+=== 1. The sum of an array ===
+
+-- the program with the invariant given: 0 ≤ i ∧ i ≤ n
+  Δ = a : Array Int, n : Int, i : Int, s : Int
+  {n = len a}
+    i := 0;
+    s := 0;
+    while{loop.0, cl.0} i < n
+      inv 0 ≤ i ∧ i ≤ n
+    do
+      s := s + a[i]{rd.0};
+      i := i + 1
+    done
+  {i = n}
+
+-- the pass Known: the stable context of the loop
+  R of loop.0: n = len a
+
+-- the translation: the loop becomes the procedure loop.0
+  loop.0 : Unit
+    pre  0 ≤ i ∧ i ≤ n, n = len a
+    post 0 ≤ i ∧ i ≤ n ∧ ¬(i < n)
+    modifies {s, i}
+  loop.0 =
+    let tmp.0 = read i in
+    let tmp.1 = read n in
+    if tmp.0 < tmp.1 then
+      let tmp.2 = read s in
+      let tmp.3 = read i in
+      let tmp.4 = read a in
+      let rd.0 = get tmp.4 tmp.3 in
+      let tmp.5 = tmp.2 + rd.0 in
+      write s tmp.5;
+      let tmp.6 = read i in
+      let tmp.7 = tmp.6 + 1 in
+      write i tmp.7;
+      let cl.0 = loop.0 in
+      ()
+    else
+      ()
+  client
+    {n = len a}
+      write i 0;
+      write s 0;
+      let cl.0 = loop.0 in
+      ()
+    {i = n}
+
+-- algorithm 1
+  [pre of loop.0 at cl.0 in client]
+    n = len a ⊢ 0 ≤ 0 ∧ 0 ≤ n ∧ n = len a
+    Proved
+      true
+      0 ≤ n by the cycle [n + 1 ≤ 0; 0 ≤ len a; len a ≤ n]
+      n ≤ len a by the cycle [len a + 1 ≤ n; n ≤ len a]
+      len a ≤ n by the cycle [n + 1 ≤ len a; len a ≤ n]
+  [result of client]
+    n = len a, 0 ≤ cl.0.i ∧ cl.0.i ≤ n ∧ ¬(cl.0.i < n) ⊢ cl.0.i = n
+    Proved
+      cl.0.i ≤ n by the cycle [n + 1 ≤ cl.0.i; cl.0.i ≤ n]
+      n ≤ cl.0.i by the cycle [cl.0.i + 1 ≤ n; n ≤ cl.0.i]
+  [pre of get at rd.0 in loop.0]
+    0 ≤ i ∧ i ≤ n, n = len a, i < n ⊢ 0 ≤ i ∧ i < len a
+    Proved
+      0 ≤ i by the cycle [i + 1 ≤ 0; 0 ≤ i]
+      i + 1 ≤ len a by the cycle [len a ≤ i; i + 1 ≤ n; n ≤ len a]
+  [result of loop.0]
+    0 ≤ i ∧ i ≤ n, n = len a, i < n ⊢ 0 ≤ i + 1 ∧ i + 1 ≤ n
+    Proved
+      -1 ≤ i by the cycle [i + 2 ≤ 0; 0 ≤ i]
+      i + 1 ≤ n by the cycle [n ≤ i; i + 1 ≤ n]
+  => accepted
+  run on []: Value () with a = [], n = 0, i = 0, s = 0
+  run on [1; 2; 3]: Value () with a = [1; 2; 3], n = 3, i = 3, s = 6
+  run on [5; -7; 11; 13]: Value () with a = [5; -7; 11; 13], n = 4, i = 4, s = 22
+
+-- without the precondition n = len a: R is empty
+  [pre of loop.0 at cl.0 in client] Refuted: n = -1
+  [result of client] Proved
+  [pre of get at rd.0 in loop.0] Refuted: i = 0, n = 1, len a = 0
+  [result of loop.0] Proved
+  => rejected
+  run with n = 2 on [1]: Stuck: index 1 out of the bounds of [1] (length 1)
+
+-- the invariant as an unknown: true ∧ κ(n, i, s)
+  Q = {0 ≤ i, i ≤ n, i < n, i = 0}
+  weakening:
+  round 1
+    pre of loop.0 at cl.0 in client ⊢ κ: 0 ≤ i, i ≤ n, i = 0
+    removed i < n (counter-model n = 0, len a = 0)
+    result of loop.0 ⊢ κ: 0 ≤ i, i ≤ n
+    removed i = 0 (counter-model i = 0, n = 1, len a = 1)
+  round 2
+    pre of loop.0 at cl.0 in client ⊢ κ: 0 ≤ i, i ≤ n
+    nothing removed
+    result of loop.0 ⊢ κ: 0 ≤ i, i ≤ n
+    nothing removed
+  inferred: κ := 0 ≤ i, i ≤ n
+  the program after substitution:
+  Δ = a : Array Int, n : Int, i : Int, s : Int
+  {n = len a}
+    i := 0;
+    s := 0;
+    while{loop.0, cl.0} i < n
+      inv 0 ≤ i ∧ i ≤ n
+    do
+      s := s + a[i]{rd.0};
+      i := i + 1
+    done
+  {i = n}
+  rechecked by algorithm 1: 4 obligations, all proved
+
+-- an abstraction too coarse: Q without 0 ≤ i
+  Q = {i ≤ n, i < n, i = 0}
+  weakening:
+  round 1
+    pre of loop.0 at cl.0 in client ⊢ κ: i ≤ n, i = 0
+    removed i < n (counter-model n = 0, len a = 0)
+    result of loop.0 ⊢ κ: i ≤ n
+    removed i = 0 (counter-model i = 0, n = 1, len a = 1)
+  round 2
+    pre of loop.0 at cl.0 in client ⊢ κ: i ≤ n
+    nothing removed
+    result of loop.0 ⊢ κ: i ≤ n
+    nothing removed
+  refused at [pre of get at rd.0 in loop.0]
+    i ≤ n, n = len a, i < n ⊢ 0 ≤ i
+    counter-model: i = -1, n = 0, len a = 0
+
+-- the same Q, the invariant 0 ≤ i written as the fixed part
+  weakening:
+  round 1
+    pre of loop.0 at cl.0 in client ⊢ κ: i ≤ n, i = 0
+    removed i < n (counter-model n = 0, len a = 0)
+    result of loop.0 ⊢ κ: i ≤ n
+    removed i = 0 (counter-model i = 0, n = 1, len a = 1)
+  round 2
+    pre of loop.0 at cl.0 in client ⊢ κ: i ≤ n
+    nothing removed
+    result of loop.0 ⊢ κ: i ≤ n
+    nothing removed
+  inferred: κ := i ≤ n
+  the program after substitution:
+  Δ = a : Array Int, n : Int, i : Int, s : Int
+  {n = len a}
+    i := 0;
+    s := 0;
+    while{loop.0, cl.0} i < n
+      inv 0 ≤ i ∧ i ≤ n
+    do
+      s := s + a[i]{rd.0};
+      i := i + 1
+    done
+  {i = n}
+  rechecked by algorithm 1: 4 obligations, all proved
+
+=== 2. Shortening through a second name ===
+
+-- the triple: a and b are address names, two names may share an address
+  integers n, x; address names a, b
+  {0 < len a, 0 < len b}
+    n := len a;
+    pop b;
+    x := a[n - 1]
+  {true}
+
+-- exercise 11: wp with the rule of pop, the cases of a against b
+  the names under len after pop b: a
+  wp:
+    0 < len b
+    ∧
+    a < b ⇒
+      0 ≤ len a - 1 ∧ len a - 1 < len a
+      ∧
+      ∀rd.0.
+        true
+    ∧
+    a = b ⇒
+      len a = len b ⇒
+        0 ≤ len a - 1 ∧ len a - 1 < len b - 1
+        ∧
+        ∀rd.0.
+          true
+    ∧
+    b < a ⇒
+      0 ≤ len a - 1 ∧ len a - 1 < len a
+      ∧
+      ∀rd.0.
+        true
+  flattened:
+    [pre of pop at b in client] 0 < len a, 0 < len b ⊢ 0 < len b
+    [pre of get at rd.0 in client] 0 < len a, 0 < len b, a < b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+    [pre of get at rd.0 in client] 0 < len a, 0 < len b, a = b, len a = len b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len b - 1
+    [pre of get at rd.0 in client] 0 < len a, 0 < len b, b < a ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+
+-- the runs: two addresses, one address
+  from n = 0, x = 0, a = 1, b = 2; heap 1 ↦ [5; 6; 7], 2 ↦ [8]
+    Done: n = 3, x = 7, a = 1, b = 2; heap 1 ↦ [5; 6; 7], 2 ↦ []
+  from n = 0, x = 0, a = 1, b = 1; heap 1 ↦ [5; 6; 7]
+    Stuck: index 2 out of the bounds of [5; 6] (length 2)
+
+-- with a ≠ b, the difference solver alone: the hypothesis is dropped
+  integers n, x; address names a, b
+  {0 < len a, 0 < len b, ¬(a = b)}
+    n := len a;
+    pop b;
+    x := a[n - 1]
+  {true}
+  [pre of pop at b in client] Proved
+  [pre of get at rd.0 in client] Proved
+  [pre of get at rd.0 in client] Unknown: after the elimination of equalities: the model of the fragment does not falsify the obligation (a dropped hypothesis)
+  [pre of get at rd.0 in client] Proved
+  => rejected
+
+-- with a ≠ b split into a < b and b < a (Oracle/Neq.v)
+  [pre of pop at b in client]
+    0 < len a, 0 < len b, ¬(a = b) ⊢ 0 < len b
+    Proved
+      part 1:
+        1 ≤ len b by the cycle [len b ≤ 0; 1 ≤ len b]
+      part 2:
+        1 ≤ len b by the cycle [len b ≤ 0; 1 ≤ len b]
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, ¬(a = b), a < b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+    Proved
+      part 1:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+      part 2:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, ¬(a = b), a = b, len a = len b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len b - 1
+    Proved
+      part 1:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        len a + 1 ≤ len b by the cycle [a + 1 ≤ b; b ≤ a]
+      part 2:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        len a + 1 ≤ len b by the cycle [b + 1 ≤ a; a ≤ b]
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, ¬(a = b), b < a ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+    Proved
+      part 1:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+      part 2:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+  => accepted
+
+-- without a ≠ b: refuted at the case a = b
+  [pre of pop at b in client]
+    0 < len a, 0 < len b ⊢ 0 < len b
+    Proved
+      part 1:
+        1 ≤ len b by the cycle [len b ≤ 0; 1 ≤ len b]
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, a < b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+    Proved
+      part 1:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, a = b, len a = len b ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len b - 1
+    Refuted: b = 0, a = 0, len b = 1, len a = 1
+  [pre of get at rd.0 in client]
+    0 < len a, 0 < len b, b < a ⊢ 0 ≤ len a - 1 ∧ len a - 1 < len a
+    Proved
+      part 1:
+        1 ≤ len a by the cycle [len a ≤ 0; 1 ≤ len a]
+        true
+  => rejected
+
+-- the run of the counter-model: arrays of zeros of its lengths
+  counter-model b = 0, a = 0, len b = 1, len a = 1
+  state n = 0, x = 0, a = 0, b = 0; heap 0 ↦ [0]
+  admissible: true
+  run: Stuck: index 0 out of the bounds of [] (length 0)
+
+=== 3. A loop whose wp is not linear (exercise 4) ===
+
+-- the program
+  Δ = n : Int, i : Int, x : Int, m : Int
+  {0 ≤ m, 0 ≤ x}
+    while{loop.0, cl.0} i < n
+      inv 0 ≤ m ∧ 0 ≤ x
+    do
+      x := x + m;
+      i := i + 1
+    done
+  {0 ≤ x}
+
+-- the pass Known
+  R of loop.0: 0 ≤ m
+
+-- the difference solver: x + m is outside its fragment
+  [pre of loop.0 at cl.0 in client]
+    0 ≤ m, 0 ≤ x ⊢ 0 ≤ m ∧ 0 ≤ x ∧ 0 ≤ m
+    Proved
+      0 ≤ m by the cycle [m + 1 ≤ 0; 0 ≤ m]
+      0 ≤ x by the cycle [x + 1 ≤ 0; 0 ≤ x]
+      0 ≤ m by the cycle [m + 1 ≤ 0; 0 ≤ m]
+  [result of client]
+    0 ≤ m, 0 ≤ x, 0 ≤ m ∧ 0 ≤ cl.0.x ∧ ¬(cl.0.i < n) ⊢ 0 ≤ cl.0.x
+    Proved
+      0 ≤ cl.0.x by the cycle [cl.0.x + 1 ≤ 0; 0 ≤ cl.0.x]
+  [result of loop.0]
+    0 ≤ m ∧ 0 ≤ x, 0 ≤ m, i < n ⊢ 0 ≤ m ∧ 0 ≤ x + m
+    Unknown: the goal is outside the difference fragment
+  => rejected
+
+-- the table of lemmas: the obligations of mult_valid, proved by lia in Rocq
+  mult_valid: [pre of loop.0 at cl.0 in client] 0 ≤ m, 0 ≤ x ⊢ 0 ≤ m ∧ 0 ≤ x ∧ 0 ≤ m
+  mult_valid: [result of client] 0 ≤ m, 0 ≤ x, 0 ≤ m ∧ 0 ≤ cl.0.x ∧ ¬(cl.0.i < n) ⊢ 0 ≤ cl.0.x
+  mult_valid: [result of loop.0] 0 ≤ m ∧ 0 ≤ x, 0 ≤ m, i < n ⊢ 0 ≤ m ∧ 0 ≤ x + m
+
+-- the solver first, the table on Unknown
+  [pre of loop.0 at cl.0 in client]
+    0 ≤ m, 0 ≤ x ⊢ 0 ≤ m ∧ 0 ≤ x ∧ 0 ≤ m
+    Proved
+      0 ≤ m by the cycle [m + 1 ≤ 0; 0 ≤ m]
+      0 ≤ x by the cycle [x + 1 ≤ 0; 0 ≤ x]
+      0 ≤ m by the cycle [m + 1 ≤ 0; 0 ≤ m]
+  [result of client]
+    0 ≤ m, 0 ≤ x, 0 ≤ m ∧ 0 ≤ cl.0.x ∧ ¬(cl.0.i < n) ⊢ 0 ≤ cl.0.x
+    Proved
+      0 ≤ cl.0.x by the cycle [cl.0.x + 1 ≤ 0; 0 ≤ cl.0.x]
+  [result of loop.0]
+    0 ≤ m ∧ 0 ≤ x, 0 ≤ m, i < n ⊢ 0 ≤ m ∧ 0 ≤ x + m
+    Proved by the lemma mult_valid
+  => accepted
+
+-- the short form of the plan of the lecture is in no entry
+  0 ≤ m, 0 ≤ x ⊢ 0 ≤ x + m
+    Unknown: the goal is outside the difference fragment
+
+=== 4. Exercise 1: algorithms 1 and 2 side by side ===
+
+-- the command
+  Δ = x : Int, y : Int
+  {0 ≤ x}
+    x := x + 1;
+    if 0 < x then
+      y := x
+    else
+      y := 0
+    end
+  {1 ≤ y}
+
+-- its translation
+  client
+    {0 ≤ x}
+      let tmp.0 = read x in
+      let tmp.1 = tmp.0 + 1 in
+      write x tmp.1;
+      let tmp.2 = read x in
+      if 0 < tmp.2 then
+        let tmp.3 = read x in
+        write y tmp.3;
+        ()
+      else
+        write y 0;
+        ()
+    {1 ≤ y}
+
+-- algorithm 1: wp, by substitution
+    0 < x + 1 ⇒
+      1 ≤ x + 1
+    ∧
+    ¬(0 < x + 1) ⇒
+      1 ≤ 0
+
+-- algorithm 2: the index of the translation, with the names of let
+    ∀tmp.0.
+      tmp.0 = x ⇒
+        true
+        ∧
+        ∀tmp.1.
+          tmp.1 = tmp.0 + 1 ⇒
+            ∀tmp.2.
+              tmp.2 = tmp.1 ⇒
+                0 < tmp.2 ⇒
+                  ∀tmp.3.
+                    tmp.3 = tmp.1 ⇒
+                      1 ≤ tmp.3
+                ∧
+                ¬(0 < tmp.2) ⇒
+                  1 ≤ 0
+
+-- the flat obligations: algorithm 1
+    [result of client] 0 ≤ x, 0 < x + 1 ⊢ 1 ≤ x + 1
+    [result of client] 0 ≤ x, ¬(0 < x + 1) ⊢ 1 ≤ 0
+
+-- the flat obligations: algorithm 2
+    [result of client] 0 ≤ x, tmp.0 = x, tmp.1 = tmp.0 + 1, tmp.2 = tmp.1, 0 < tmp.2, tmp.3 = tmp.1 ⊢ 1 ≤ tmp.3
+    [result of client] 0 ≤ x, tmp.0 = x, tmp.1 = tmp.0 + 1, tmp.2 = tmp.1, ¬(0 < tmp.2) ⊢ 1 ≤ 0
+
+-- the verdicts: algorithm 1, then algorithm 2
+  [result of client] Proved
+  [result of client] Proved
+  => accepted
+  [result of client] Proved
+  [result of client] Proved
+  => accepted
+
+-- under true: the else branch fails on both sides
+  [result of client] Proved
+  [result of client] Refuted: x = -1
+  => rejected
+  [result of client] Proved
+  [result of client] Refuted: x = -1, tmp.0 = -1, tmp.1 = 0, tmp.2 = 0
+  => rejected

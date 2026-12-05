@@ -1,0 +1,27 @@
+; generated/ holds the output of Extract.v; it is rebuilt by make and never
+; edited by hand.
+(copy_files generated/{hoare.ml,hoare.mli})
+
+(library
+ (name hoare)
+ (wrapped false)
+ (modules hoare)
+ (libraries zarith)
+ (flags (:standard -w -a)))
+
+(library
+ (name hoare_pretty)
+ (wrapped false)
+ (modules pretty demos)
+ (libraries zarith hoare))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries zarith hoare hoare_pretty))
+
+(test
+ (name regress)
+ (modules regress)
+ (deps lecture10.expected)
+ (libraries zarith hoare hoare_pretty))

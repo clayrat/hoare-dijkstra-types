@@ -1,0 +1,70 @@
+-Q vendor/liquid-refinement-types/theories Liquid
+-Q theories Hoare
+
+# Model: the Hoare type over a monolithic state (decision 7).
+theories/Model/MonoHTT.v
+theories/Model/ReadWrite.v
+
+# Shared by the checkers: the validity of a list of obligations, the
+# operations on the formulas of wp.
+theories/Logic/Valid.v
+theories/Logic/Wpf.v
+
+# Names, the language of algorithm 2, states and answers, its checker
+# and evaluator.
+theories/Lang/Names.v
+theories/Lang/Syntax.v
+theories/Lang/Store.v
+theories/Lang/Typing.v
+theories/Lang/Eval.v
+theories/Lang/EvalFacts.v
+theories/Lang/Embed.v
+
+# Algorithm 2: Hoare contracts and their meaning.
+theories/HoareTy/Spec.v
+theories/HoareTy/Gen.v
+theories/HoareTy/Index.v
+theories/HoareTy/Env.v
+theories/HoareTy/Check.v
+
+# Algorithm 1: WHILE commands, the numbering pass and the translation;
+# wp and its checks; the agreement of the two algorithms.
+theories/While/Syntax.v
+theories/While/Mod.v
+theories/While/Known.v
+theories/While/Number.v
+theories/While/Translate.v
+theories/Vc/Term.v
+theories/Vc/Wp.v
+theories/Vc/Check.v
+theories/Vc/AgreeSpec.v
+theories/Vc/Agree.v
+
+# Inference of loop invariants by the weakening of lecture 9.
+theories/Infer/LoopTemplate.v
+theories/Infer/Infer.v
+
+# Oracles over an oracle: the split of disequalities, a table of lemmas.
+theories/Oracle/Neq.v
+theories/Oracle/Lemmas.v
+
+# The heap variant: commands with a heap, their own checker and
+# evaluator, algorithm 1 with the rule of pop.
+theories/Heap/Syntax.v
+theories/Heap/Typing.v
+theories/Heap/Eval.v
+theories/Heap/Wp.v
+theories/Heap/Check.v
+
+# Examples: the programs of the lecture, two of them proved against
+# both algorithms, the lemma of demonstration 3, and demonstration 2 over
+# the heap.
+theories/Examples/ReadCall.v
+theories/Examples/Trace.v
+theories/Examples/Sum.v
+theories/Examples/Mult.v
+theories/Examples/Pop.v
+theories/Examples/ProcLoop.v
+
+theories/Contracts.v
+theories/Tests.v
