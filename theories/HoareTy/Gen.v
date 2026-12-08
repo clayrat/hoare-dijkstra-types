@@ -34,15 +34,15 @@
     emitted ([emit] of lecture 9).  HoareTy/Index.v builds the same
     walk as a nested formula and proves that [gen] unfolds it. *)
 
-From Stdlib Require Import String List Bool ZArith.
+From Stdlib Require Import String List.
 Import ListNotations.
 From Liquid.Common Require Import Assoc.
 From Liquid.Logic Require Import Formula Subst Obligation.
 From Liquid.Lang Require Import Typing(tenv, nu).
-From Liquid.Refine Require Import Spec(contract(..), c_pre, c_post, aterm, bind_atom, inst_subst,
-  res_subst, pre_inst, post_inst, atom_type, cond_formula, extend).
+From Liquid.Refine Require Import Spec(aterm, bind_atom, inst_subst, res_subst, pre_inst, post_inst,
+  atom_type, cond_formula, extend).
 From Liquid.Refine Require Import Wp(emit).
-From Hoare.Lang Require Import Names Syntax Typing.
+From Hoare.Lang Require Import Names Syntax Store Typing.
 From Hoare.HoareTy Require Import Spec.
 
 Local Open Scope string_scope.
@@ -60,6 +60,26 @@ Definition cur_set (μ : cur) (y : string) (a : atom) : cur := (y, a) :: μ.
 (** After [let r = f(…)]: the copies [r.y] for the variables of [X]. *)
 Definition cur_call (μ : cur) (r : string) (X : list string) : cur :=
   map (fun y => (y, AVar (copy_name r y))) X ++ μ.
+
+Lemma cur_get_set_eq : forall μ y a, cur_get (cur_set μ y a) y = a.
+Proof. intros. unfold cur_get, cur_set. now rewrite assoc_cons_eq. Qed.
+
+Lemma cur_get_set_neq : forall μ y a z, z <> y -> cur_get (cur_set μ y a) z = cur_get μ z.
+Proof. intros. unfold cur_get, cur_set. now rewrite assoc_cons_neq. Qed.
+
+Lemma cur_get_call_in : forall μ r X y, In y X -> cur_get (cur_call μ r X) y = AVar (copy_name r y).
+Proof.
+  intros μ r X y H. unfold cur_get, cur_call.
+  pose proof (assoc_map_In (fun y => AVar (copy_name r y)) y X H) as E. cbn beta in E.
+  now rewrite assoc_app, E.
+Qed.
+
+Lemma cur_get_call_out : forall μ r X y, ~ In y X -> cur_get (cur_call μ r X) y = cur_get μ y.
+Proof.
+  intros μ r X y H. unfold cur_get, cur_call.
+  pose proof (assoc_map_not_In (fun y => AVar (copy_name r y)) y X H) as E. cbn beta in E.
+  now rewrite assoc_app, E.
+Qed.
 
 (** ** Instances of the contracts *)
 

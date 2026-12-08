@@ -27,7 +27,7 @@
       valuation of algorithm 2 that satisfies its hypotheses gives every
       [let] name the value of the term algorithm 1 put in its place (the
       invariant of the plan); one of algorithm 1 is extended by these
-      values ([vset_int], [vset_len]);
+      values ([vset_int], [vset_len] of Logic/Wsem.v);
     - [scoped_agree]: a formula over Δ has the same value in two
       valuations that agree on Δ, so the pre- and postcondition of the
       main triple, unknown formulas, carry over;
@@ -42,6 +42,7 @@ From Liquid.Logic Require Import Formula Subst Obligation.
 From Liquid.Refine Require Import Spec(scope_of, names_of, names_len, extend).
 From Liquid.Refine Require Import Wp(emit).
 From Hoare.Logic Require Import Valid.
+From Hoare.Logic Require Import Wsem(vset_int, vset_len, vset_int_nonneg, vset_len_nonneg).
 From Hoare.Lang Require Import Names Syntax Typing.
 From Hoare.HoareTy Require Import Spec Gen Check.
 From Hoare.While Require Import Syntax Number Translate.
@@ -60,20 +61,6 @@ Proof.
   intros l1 H1 g1 l2 H2 g2 Ht Hv ki ρ Hl Hh. cbn in Hh |- *.
   destruct (Ht ki ρ Hl Hh) as (ρ' & Hl' & Hh' & Hg). apply Hg. exact (Hv ki ρ' Hl' Hh').
 Qed.
-
-(** ** Valuations *)
-
-Definition vset_int (ρ : valuation) (x : string) (z : Z) : valuation :=
-  mkVal (fun y => if String.eqb y x then z else vint ρ y) (vbool ρ) (vlen ρ).
-
-Definition vset_len (ρ : valuation) (a : string) (z : Z) : valuation :=
-  mkVal (vint ρ) (vbool ρ) (fun b => if String.eqb b a then z else vlen ρ b).
-
-Lemma vset_int_nonneg : forall ρ x z, lens_nonneg ρ -> lens_nonneg (vset_int ρ x z).
-Proof. intros ρ x z H a. exact (H a). Qed.
-
-Lemma vset_len_nonneg : forall ρ a z, lens_nonneg ρ -> 0 <= z -> lens_nonneg (vset_len ρ a z).
-Proof. intros ρ a z H Hz b. cbn. destruct (String.eqb b a); auto. Qed.
 
 (** ** Formulas over Δ *)
 

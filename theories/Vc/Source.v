@@ -2,9 +2,9 @@
 
     The simulation of Vc/Sim.v asks of a command the types of its
     variables, the forms of the names it binds and the procedures of its
-    calls and loops in the translation ([wcmd_ok], [loop_fact]).  Here
-    they follow from the admissibility of a numbered program
-    ([source_ok] of Vc/Check.v):
+    calls and loops in the translation ([wcmd_ok], [loop_fact] of
+    Vc/SimCond.v).  Here they follow from the admissibility of a
+    numbered program ([source_ok] of Vc/Check.v):
 
     - [number] of While/Number.v binds every read to a name [rd.N]
       ([std_cmd], [number_std]);
@@ -12,9 +12,10 @@
       of the source back through the continuations of the translation
       ([trTerm_ty], [tr_good]): a term of a command is over integer
       variables and lengths of arrays, an assignment to an array copies
-      an array.  This is [cgood]: the rules [cmd_ok] of Vc/Sim.v, read
-      through the bodies of the loops; with the procedures of the loops
-      it gives [wcmd_ok] of every triple ([cgood_ok], [cgood_loops]);
+      an array.  This is [cgood]: the rules [cmd_ok] of Vc/SimCond.v,
+      read through the bodies of the loops; with the procedures of the
+      loops it gives [wcmd_ok] of every triple ([cgood_ok],
+      [cgood_loops]);
     - the facts of the pass Known are over the scope of their triple,
       and the stable context of a loop mentions no variable its body
       modifies ([known_facts]);
@@ -35,7 +36,7 @@ From Liquid.Refine Require Import Wp(wpf(..), flatten).
 From Hoare.Lang Require Import Names Syntax Store Typing.
 From Hoare.HoareTy Require Import Spec Gen.
 From Hoare.While Require Import Syntax Mod Known Number Translate.
-From Hoare.Vc Require Import Wp Check Sim.
+From Hoare.Vc Require Import Wp Check SimCond.
 
 Local Open Scope list_scope.
 
@@ -330,7 +331,7 @@ Section Types.
 
   (** What the simulation needs of a command and of the bodies of its
       loops, but for the procedures of the loops: the rules [cmd_ok] of
-      Vc/Sim.v, read at a loop as the rules of its body.  [wcmd_ok]
+      Vc/SimCond.v, read at a loop as the rules of its body.  [wcmd_ok]
       reads the same rules the other way: it stops at a loop and asks
       [loop_fact] of it. *)
   Definition cgood (c : cmd) : Prop := cmd_ok Δ P Sp procs (fun _ body_ok => body_ok) c.

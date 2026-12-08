@@ -15,22 +15,19 @@
     - an environment of the logic only grows ([extends] of
       Lang/Store.v), and the value
       of an atom or a condition survives;
-    - every substitution of the generator is a chain of bindings of
-      names to atoms ([bind_all]); substituting a chain in a formula in
-      scope, under an environment [E], is evaluating the formula under
-      an environment [F] that gives every name the value of its atom in
-      [E] ([chain_hold]).  The instances of a postcondition and of a
-      precondition are two cases of it ([post_hold], [pre_hold]), the
-      contracts of the primitives two more ([prim_pre_hold],
-      [prim_post_hold]): they stand for [pre_inst_hold],
-      [post_inst_hold] and [ret_inst_hold] of lecture 9;
+    - the instances of a postcondition and of a precondition are two
+      cases of [chain_hold] of HoareTy/Chain.v ([post_hold],
+      [pre_hold]), the contracts of the primitives two more
+      ([prim_pre_hold], [prim_post_hold]): they stand for
+      [pre_inst_hold], [post_inst_hold] and [ret_inst_hold] of
+      lecture 9;
     - the classes of names — ν, parameters, ghost parameters, state
       variables, [old.x] — are disjoint ([xi_ok], [delta_outside]), so
-      a lookup in the environments of a contract (Spec.v) finds the
-      binding meant ([pre_env_args], [post_env_state], …);
+      a lookup in the environments of a contract finds the binding
+      meant ([pre_env_args], [post_env_state], … of Spec.v);
     - the values of the ghost arguments of a call ([ghost_args_eval]),
-      the hypothesis of a read ([read_hyp_hold]), the current names μ
-      after a write and a call, the copies [r.y] of a call ([copies]). *)
+      the hypothesis of a read ([read_hyp_hold]), the copies [r.y] of a
+      call ([copies]). *)
 
 From Stdlib Require Import String List Bool ZArith Lia.
 Import ListNotations.
@@ -39,21 +36,13 @@ From Liquid.Logic Require Import Formula Subst.
 From Liquid.Lang Require Import Typing(nu, tenv, atom_ty, atoms_ty, cond_ok, distinct_NoDup, ty_eqb_eq,
   args_ok_atoms_ty).
 From Liquid.Lang Require Import Eval(eval_atom, eval_atoms, eval_cond, bind_params).
-From Liquid.Refine Require Import Env(hold, val_of_env, vlen_assoc, scoped, names_of_iff, names_len_iff,
-  holds_agree_ctx, s_int_bind, s_bool_bind, arr_image_bind, scoped_names, holds_assoc_agree,
+From Liquid.Refine Require Import Env(hold, val_of_env, vlen_assoc, scoped, scoped_names, holds_assoc_agree,
   contract_ok_scoped).
-From Liquid.Refine Require Import Spec(c_pre, c_post, aterm, abatom, bind_atom, inst_subst, res_subst,
-  len_ty, cond_formula, pre_inst, post_inst, contract_ok).
+From Liquid.Refine Require Import Spec(c_pre, c_post, bind_atom, res_subst, pre_inst, post_inst, contract_ok).
 From Hoare.Lang Require Import Names Syntax Store Typing Eval.
-From Hoare.HoareTy Require Import Spec Gen.
+From Hoare.HoareTy Require Import Spec Gen Chain.
 
 Local Open Scope Z_scope.
-
-Lemma replace_nth_length : forall l n v, length (replace_nth l n v) = length l.
-Proof. induction l as [|x l IH]; intros [|n] v; cbn; auto. Qed.
-
-Lemma removelast_length : forall (l : list Z), l <> [] -> length (removelast l) = (length l - 1)%nat.
-Proof. intros l H. rewrite (app_removelast_last 0 H) at 2. rewrite length_app. cbn. lia. Qed.
 
 Theorem prim_spec_sound : forall p vs ρp,
   Forall2 (fun v T => has_ty v T = true) vs (fst (prim_sig p)) ->
@@ -95,24 +84,6 @@ Qed.
     [extends E E'] of Lang/Store.v says that [E'] keeps every binding of
     [E].  What is evaluated in [E] has the same value in [E']. *)
 
-Lemma assoc_app : forall {A} x (l1 l2 : list (string * A)),
-  assoc x (l1 ++ l2) = match assoc x l1 with Some a => Some a | None => assoc x l2 end.
-Proof.
-  intros A x l1 l2. induction l1 as [|[y a] l1 IH]; cbn; [reflexivity | ].
-  destruct (String.eqb x y); [reflexivity | exact IH].
-Qed.
-
-Lemma assoc_app_some : forall {A} x (l1 l2 : list (string * A)) a,
-  assoc x l1 = Some a -> assoc x (l1 ++ l2) = Some a.
-Proof. intros A x l1 l2 a H. rewrite assoc_app, H. reflexivity. Qed.
-
-Lemma extends_app : forall {A} (E C : list (string * A)),
-  (forall z, assoc z C <> None -> assoc z E = None) -> extends E (C ++ E).
-Proof.
-  intros A E C H z v Hz. rewrite assoc_app. destruct (assoc z C) eqn:Ez; [ | exact Hz].
-  exfalso. rewrite (H z) in Hz by congruence. discriminate Hz.
-Qed.
-
 Lemma eval_atom_ext : forall E E' a v, extends E E' -> eval_atom E a = Some v -> eval_atom E' a = Some v.
 Proof.
   intros E E' [x | z | b | ] v H Ha; cbn in *; try exact Ha.
@@ -138,223 +109,6 @@ Proof.
     rewrite (eval_atom_ext E E' a1 v1 H E1), (eval_atom_ext E E' a2 v2 H E2). exact Hc.
 Qed.
 
-(** ** Atoms in the logic *)
-
-Lemma aterm_eval : forall E a z, eval_atom E a = Some (VInt z) -> teval (val_of_env E) (aterm a) = z.
-Proof.
-  intros E [x | n | b | ] z H; cbn in *; try discriminate H.
-  - now rewrite H.
-  - congruence.
-Qed.
-
-Lemma abatom_eval : forall E a c, eval_atom E a = Some (VBool c) -> beval (val_of_env E) (abatom a) = c.
-Proof.
-  intros E [x | n | b | ] c H; cbn in *; try discriminate H.
-  - now rewrite H.
-  - congruence.
-Qed.
-
-(** An atom of the type of an array or a list is a name. *)
-Lemma atom_len_var : forall E a v T, eval_atom E a = Some v -> has_ty v T = true -> len_ty T = true ->
-  exists w, a = AVar w /\ assoc w E = Some v.
-Proof.
-  intros E [x | n | b | ] v T H Hv HT; cbn in H.
-  - eauto.
-  - injection H as <-. destruct T; discriminate.
-  - injection H as <-. destruct T; discriminate.
-  - injection H as <-. destruct T; discriminate.
-Qed.
-
-(** The formula of a condition holds exactly when it evaluates to
-    [true]: [cond_hold] of lecture 9 without the types. *)
-Lemma cond_holds_iff : forall E c b, eval_cond E c = Some b -> (hold E (cond_formula c) <-> b = true).
-Proof.
-  intros E c b H. unfold hold. destruct c as [a | c a1 a2]; cbn in H.
-  - destruct (eval_atom E a) as [[ | c' | | | ] | ] eqn:Ea; try discriminate H. injection H as <-.
-    cbn. now rewrite (abatom_eval E a c' Ea).
-  - destruct (eval_atom E a1) as [[z1 | | | | ] | ] eqn:E1; try discriminate H.
-    destruct (eval_atom E a2) as [[z2 | | | | ] | ] eqn:E2; try discriminate H.
-    injection H as <-.
-    destruct c; cbn; rewrite (aterm_eval E a1 z1 E1), (aterm_eval E a2 z2 E2);
-      [apply iff_sym, Z.ltb_lt | apply iff_sym, Z.leb_le | apply iff_sym, Z.eqb_eq].
-Qed.
-
-(** ** Substitutions as lists of bindings
-
-    Every substitution of the generator binds names to atoms, one
-    [bind_atom] after another: the parameters to the arguments, the
-    ghost parameters to the ghost arguments, the state variables to
-    their current names, [old.x] and ν.  [bind_all L] is such a chain
-    for the list [L] of the bindings, and a lookup in the chain is
-    [assoc] in the list ([bind_all_int], [bind_all_bool],
-    [bind_all_arr], [bind_all_miss]).
-
-    [chain_hold]: substituting a chain in a formula in scope, under an
-    environment [E], is evaluating the formula under an environment [F]
-    that gives every name of the context the value of its atom in [E]
-    ([view_ok], the first case), or the value it has in [E] when the
-    chain does not bind it (the second). *)
-
-Definition binds : Type := list (string * (ty * atom)).
-
-Fixpoint bind_all (L : binds) (s : subst) : subst :=
-  match L with
-  | [] => s
-  | (x, (T, a)) :: L' => bind_atom x T a (bind_all L' s)
-  end.
-
-Lemma bind_all_app : forall L1 L2 s, bind_all (L1 ++ L2) s = bind_all L1 (bind_all L2 s).
-Proof. induction L1 as [|[x [T a]] L1 IH]; intros L2 s; cbn; [reflexivity | now rewrite IH]. Qed.
-
-Lemma bind_all_int : forall L s y a, assoc y L = Some (TyInt, a) ->
-  assoc y (s_int (bind_all L s)) = Some (aterm a).
-Proof.
-  induction L as [|[x [T b]] L IH]; intros s y a H; cbn in H; [discriminate H | ].
-  cbn [bind_all]. rewrite s_int_bind. destruct (String.eqb y x) eqn:E.
-  - injection H as -> ->. reflexivity.
-  - destruct T; apply IH; exact H.
-Qed.
-
-Lemma bind_all_bool : forall L s y a, assoc y L = Some (TyBool, a) ->
-  assoc y (s_bool (bind_all L s)) = Some (abatom a).
-Proof.
-  induction L as [|[x [T b]] L IH]; intros s y a H; cbn in H; [discriminate H | ].
-  cbn [bind_all]. rewrite s_bool_bind. destruct (String.eqb y x) eqn:E.
-  - injection H as -> ->. reflexivity.
-  - destruct T; apply IH; exact H.
-Qed.
-
-Lemma bind_all_arr : forall L s y U w, assoc y L = Some (U, AVar w) -> len_ty U = true ->
-  arr_image (bind_all L s) y = w.
-Proof.
-  induction L as [|[x [T b]] L IH]; intros s y U w H HU; cbn in H; [discriminate H | ].
-  cbn [bind_all]. rewrite arr_image_bind. destruct (String.eqb y x) eqn:E.
-  - injection H as -> ->. destruct U; try discriminate HU; reflexivity.
-  - destruct T, b; eapply IH; eauto.
-Qed.
-
-Lemma bind_all_miss : forall L s y, assoc y L = None ->
-  assoc y (s_int (bind_all L s)) = assoc y (s_int s) /\
-  assoc y (s_bool (bind_all L s)) = assoc y (s_bool s) /\
-  arr_image (bind_all L s) y = arr_image s y.
-Proof.
-  induction L as [|[x [T b]] L IH]; intros s y H; cbn in H; [auto | ].
-  destruct (String.eqb y x) eqn:E; [discriminate H | ].
-  destruct (IH s y H) as (A & B & C). cbn [bind_all].
-  rewrite s_int_bind, s_bool_bind, arr_image_bind.
-  repeat split; destruct T, b; rewrite ?E; assumption.
-Qed.
-
-Definition view_ok (L : binds) (E F : env) (y : string) (U : ty) : Prop :=
-  (exists a v, assoc y L = Some (U, a) /\ eval_atom E a = Some v /\ has_ty v U = true /\ assoc y F = Some v)
-  \/ (assoc y L = None /\ assoc y F = assoc y E).
-
-Theorem chain_hold : forall ctx L E F p,
-  scoped ctx p -> (forall y U, In (y, U) ctx -> view_ok L E F y U) ->
-  (hold E (fsubst (bind_all L subst_empty) p) <-> hold F p).
-Proof.
-  intros ctx L E F p Hp Hv. unfold hold. rewrite holds_subst.
-  apply (holds_agree_ctx ctx _ _ p Hp).
-  split; [ | split]; intros y Hy.
-  - apply names_of_iff in Hy. destruct (Hv y TyInt Hy) as [(a & v & HL & Ha & Hty & HF) | [HL HF]].
-    + destruct v; try discriminate Hty. cbn. rewrite (bind_all_int L _ y a HL), HF. apply aterm_eval, Ha.
-    + destruct (bind_all_miss L subst_empty y HL) as (A & _ & _). cbn. rewrite A, HF. reflexivity.
-  - apply names_of_iff in Hy. destruct (Hv y TyBool Hy) as [(a & v & HL & Ha & Hty & HF) | [HL HF]].
-    + destruct v; try discriminate Hty. cbn. rewrite (bind_all_bool L _ y a HL), HF. apply abatom_eval, Ha.
-    + destruct (bind_all_miss L subst_empty y HL) as (_ & B & _). cbn. rewrite B, HF. reflexivity.
-  - apply names_len_iff in Hy as (U & Hy & HU).
-    destruct (Hv y U Hy) as [(a & v & HL & Ha & Hty & HF) | [HL HF]].
-    + destruct (atom_len_var E a v U Ha Hty HU) as (w & -> & Hw).
-      cbn [subst_val vlen]. rewrite (bind_all_arr L _ y U w HL HU).
-      rewrite (vlen_assoc E w v Hw), (vlen_assoc F y v HF). reflexivity.
-    + destruct (bind_all_miss L subst_empty y HL) as (_ & _ & C).
-      cbn [subst_val vlen]. rewrite C. cbn. rewrite HF. reflexivity.
-Qed.
-
-(** ** The substitutions of the generator as lists *)
-
-(** The parameters with the arguments. *)
-Definition zipb (ps : list (string * ty)) (args : list atom) : binds :=
-  map (fun pa => (fst (fst pa), (snd (fst pa), snd pa))) (combine ps args).
-
-(** The state variables, renamed by [name], with their images. *)
-Definition stL (Δ : senv) (name : string -> string) (img : string -> atom) : binds :=
-  map (fun p => (name (fst p), (snd p, img (fst p)))) Δ.
-
-Lemma inst_subst_all : forall ps args, inst_subst ps args = bind_all (zipb ps args) subst_empty.
-Proof. induction ps as [|[x T] ps IH]; intros [|a args]; cbn; try reflexivity. now rewrite IH. Qed.
-
-Lemma bind_state_all : forall Δ name img s, bind_state Δ name img s = bind_all (stL Δ name img) s.
-Proof. induction Δ as [|[y T] Δ IH]; intros name img s; cbn; [reflexivity | now rewrite IH]. Qed.
-
-Lemma bind_ghosts_all : forall G gs s, bind_ghosts G gs s = bind_all (zipb G (map ghost_atom gs)) s.
-Proof. induction G as [|[g T] G IH]; intros [|ga gs] s; cbn; try reflexivity. now rewrite IH. Qed.
-
-Lemma bind_atom_all : forall x T a s, bind_atom x T a s = bind_all [(x, (T, a))] s.
-Proof. reflexivity. Qed.
-
-Lemma assoc_stL : forall Δ name img y, (forall y1 y2, name y1 = name y2 -> y1 = y2) ->
-  assoc (name y) (stL Δ name img) = match assoc y Δ with Some U => Some (U, img y) | None => None end.
-Proof.
-  induction Δ as [|[x T] Δ IH]; intros name img y Hinj; cbn; [reflexivity | ].
-  destruct (String.eqb_spec (name y) (name x)) as [E | Hne].
-  - apply Hinj in E. subst x. now rewrite String.eqb_refl.
-  - destruct (String.eqb_spec y x) as [-> | _]; [contradiction | apply IH, Hinj].
-Qed.
-
-Lemma assoc_stL_none : forall Δ name img z, (forall y, has y Δ = true -> z <> name y) ->
-  assoc z (stL Δ name img) = None.
-Proof.
-  induction Δ as [|[x T] Δ IH]; intros name img z H; cbn; [reflexivity | ].
-  destruct (String.eqb_spec z (name x)) as [E | _].
-  - exfalso. apply (H x); [unfold has; cbn; now rewrite String.eqb_refl | exact E].
-  - apply IH. intros y Hy. apply H. unfold has in *. cbn. destruct (String.eqb y x); [reflexivity | exact Hy].
-Qed.
-
-Lemma assoc_zipb_none : forall ps args y, assoc y ps = None -> assoc y (zipb ps args) = None.
-Proof.
-  induction ps as [|[x T] ps IH]; intros [|a args] y H; cbn in *; try reflexivity.
-  destruct (String.eqb y x); [discriminate H | apply IH, H].
-Qed.
-
-Lemma assoc_bind_vals_none : forall ps vs y, assoc y ps = None -> assoc y (bind_vals ps vs) = None.
-Proof.
-  induction ps as [|[x T] ps IH]; intros [|v vs] y H; cbn in *; try reflexivity.
-  destruct (String.eqb y x); [discriminate H | apply IH, H].
-Qed.
-
-(** A parameter is bound to its argument, which evaluates to the value
-    the parameter has in the environment of the callee. *)
-Lemma assoc_zipb : forall E ps args vs y U,
-  eval_atoms E args = Some vs -> vals_typed ps vs -> assoc y ps = Some U ->
-  exists a v, assoc y (zipb ps args) = Some (U, a) /\ eval_atom E a = Some v /\ has_ty v U = true /\
-              assoc y (bind_vals ps vs) = Some v.
-Proof.
-  intros E ps. induction ps as [|[x T] ps IH]; intros args vs y U He Hty Hy; [discriminate Hy | ].
-  inversion Hty as [|p v ps' vs' Hv Hvs]; subst.
-  destruct args as [|a args]; [discriminate He | ].
-  cbn in He. destruct (eval_atom E a) as [v0 | ] eqn:Ea; [ | discriminate He].
-  destruct (eval_atoms E args) as [vs0 | ] eqn:Eas; [ | discriminate He].
-  injection He as <- <-. cbn in Hy |- *. destruct (String.eqb y x).
-  - injection Hy as <-. exists a, v0. auto.
-  - exact (IH args vs0 y U Eas Hvs Hy).
-Qed.
-
-Lemma assoc_bind_vals : forall ps vs y U, vals_typed ps vs -> assoc y ps = Some U ->
-  exists v, assoc y (bind_vals ps vs) = Some v /\ has_ty v U = true.
-Proof.
-  intros ps vs y U H. induction H as [|[x T] v ps vs Hv _ IH]; intros Hy; cbn in *; [discriminate Hy | ].
-  destruct (String.eqb y x); [injection Hy as <-; eauto | exact (IH Hy)].
-Qed.
-
-Lemma bind_params_vals : forall ps vs ρ, bind_params ps vs = Some ρ -> ρ = bind_vals ps vs.
-Proof.
-  induction ps as [|[x T] ps IH]; intros [|v vs] ρ H; cbn in H; try discriminate H.
-  - injection H as <-. reflexivity.
-  - destruct (bind_params ps vs) as [ρ' | ] eqn:E; [ | discriminate H]. injection H as <-.
-    cbn. f_equal. exact (IH vs ρ' E).
-Qed.
-
 (** ** The state in an environment *)
 
 (** The values of the variables of Δ in a state. *)
@@ -372,32 +126,10 @@ Proof.
   - destruct (assoc x σ) as [v | ]; cbn; [rewrite (proj2 (String.eqb_neq y x) Hne) | ]; reflexivity.
 Qed.
 
-Lemma old_name_inj : forall y1 y2, old_name y1 = old_name y2 -> y1 = y2.
-Proof. intros y1 y2 H. unfold old_name, dotted in H. cbn in H. now injection H. Qed.
-
-Lemma assoc_old_env : forall σ y, assoc (old_name y) (old_env σ) = assoc y σ.
-Proof.
-  induction σ as [|[x v] σ IH]; intros y; cbn; [reflexivity | ].
-  destruct (String.eqb_spec (old_name y) (old_name x)) as [E | Hne].
-  - apply old_name_inj in E. subst. now rewrite String.eqb_refl.
-  - destruct (String.eqb_spec y x) as [-> | _]; [contradiction | apply IH].
-Qed.
-
-Lemma assoc_old_env_plain : forall σ z, plain z = true -> assoc z (old_env σ) = None.
-Proof.
-  induction σ as [|[x v] σ IH]; intros z Hz; [reflexivity | ].
-  cbn [old_env map fst snd assoc]. fold (old_env σ).
-  destruct (String.eqb_spec z (old_name x)) as [-> | _]; [ | apply IH, Hz].
-  unfold old_name in Hz. rewrite plain_dotted in Hz. discriminate Hz.
-Qed.
-
 (** ** The classes of names
 
     The names of a formula are parameters, ghost parameters, state
     variables, [old.x] and ν; the forms of stage 0 keep them apart. *)
-
-Lemma nu_plain : plain nu = true.
-Proof. reflexivity. Qed.
 
 Lemma var_ok_parts : forall y, var_ok y = true -> plain y = true /\ reserved y = false /\ var_name y = true.
 Proof.
@@ -434,44 +166,6 @@ Proof.
   destruct (assoc y Δ) as [T | ] eqn:Ey; [ | discriminate H2]. apply ty_eqb_eq in H2. subst T. eauto.
 Qed.
 
-(** ** The environments of a contract *)
-
-Lemma pre_env_args : forall ps vs G gvs σ y w,
-  assoc y (bind_vals ps vs ++ bind_vals G gvs) = Some w -> assoc y (pre_env ps vs G gvs σ) = Some w.
-Proof. intros. unfold pre_env. rewrite app_assoc. now apply assoc_app_some. Qed.
-
-Lemma pre_env_state : forall ps vs G gvs σ y, assoc y ps = None -> assoc y G = None ->
-  assoc y (pre_env ps vs G gvs σ) = assoc y σ.
-Proof.
-  intros ps vs G gvs σ y H1 H2. unfold pre_env.
-  now rewrite !assoc_app, (assoc_bind_vals_none ps vs y H1), (assoc_bind_vals_none G gvs y H2).
-Qed.
-
-Lemma post_env_args : forall ps vs G gvs v σ σ' y w, y <> nu ->
-  assoc y (bind_vals ps vs ++ bind_vals G gvs) = Some w -> assoc y (post_env ps vs G gvs v σ σ') = Some w.
-Proof.
-  intros. unfold post_env. rewrite assoc_cons_neq by assumption. rewrite app_assoc. now apply assoc_app_some.
-Qed.
-
-Lemma post_env_state : forall ps vs G gvs v σ σ' y, y <> nu -> assoc y ps = None -> assoc y G = None ->
-  plain y = true -> assoc y (post_env ps vs G gvs v σ σ') = assoc y σ'.
-Proof.
-  intros ps vs G gvs v σ σ' y Hn H1 H2 Hp. unfold post_env. rewrite assoc_cons_neq by exact Hn.
-  now rewrite !assoc_app, (assoc_bind_vals_none ps vs y H1), (assoc_bind_vals_none G gvs y H2),
-    (assoc_old_env_plain σ y Hp).
-Qed.
-
-Lemma post_env_old : forall ps vs G gvs v σ σ' y w,
-  assoc (old_name y) ps = None -> assoc (old_name y) G = None -> assoc y σ = Some w ->
-  assoc (old_name y) (post_env ps vs G gvs v σ σ') = Some w.
-Proof.
-  intros ps vs G gvs v σ σ' y w H1 H2 Hy. unfold post_env.
-  rewrite assoc_cons_neq by (intros E; pose proof nu_plain as Hp; rewrite <- E in Hp;
-                              unfold old_name in Hp; rewrite plain_dotted in Hp; discriminate Hp).
-  now rewrite !assoc_app, (assoc_bind_vals_none ps vs _ H1), (assoc_bind_vals_none G gvs _ H2),
-    assoc_old_env, Hy.
-Qed.
-
 (** ** The names of a contract outside the state
 
     A parameter or a ghost parameter is not ν, not a state variable and
@@ -487,12 +181,6 @@ Proof.
   pose proof (delta_var_ok Δ y U H E) as Hv. destruct (var_ok_parts y Hv) as (Hp & _ & Hn).
   repeat split; auto. exact (var_ok_not_nu y Hv).
 Qed.
-
-Lemma old_not_plain : forall y, plain (old_name y) = false.
-Proof. intros y. unfold old_name. apply plain_dotted. Qed.
-
-Lemma old_not_nu : forall y, old_name y <> nu.
-Proof. intros y E. pose proof (old_not_plain y) as H. rewrite E in H. discriminate H. Qed.
 
 Lemma param_xi : forall Δ ps z U, params_ok Δ ps = true -> assoc z ps = Some U -> xi_ok Δ z /\ plain z = true.
 Proof.
@@ -516,18 +204,6 @@ Proof.
   - intros y Hy ->. destruct (delta_plain Δ y HΔ Hy) as (_ & Hn & _).
     rewrite (classify_old y Hn) in Hc. discriminate Hc.
 Qed.
-
-Lemma assoc_stL_id : forall Δ img y,
-  assoc y (stL Δ (fun y => y) img) = match assoc y Δ with Some U => Some (U, img y) | None => None end.
-Proof. intros. exact (assoc_stL Δ (fun y => y) img y (fun _ _ H => H)). Qed.
-
-Lemma assoc_stL_old : forall Δ img y,
-  assoc (old_name y) (stL Δ old_name img) = match assoc y Δ with Some U => Some (U, img y) | None => None end.
-Proof. intros. exact (assoc_stL Δ old_name img y old_name_inj). Qed.
-
-Lemma call_args_all : forall ps args G gs,
-  call_args ps args G gs = bind_all (zipb G (map ghost_atom gs) ++ zipb ps args) subst_empty.
-Proof. intros. unfold call_args. now rewrite bind_ghosts_all, inst_subst_all, bind_all_app. Qed.
 
 (** ** A postcondition and a precondition under their substitutions
 
@@ -798,28 +474,6 @@ Lemma assoc_cons_weak : forall {A} (l : list (string * A)) x a z,
   assoc z l <> None -> assoc z ((x, a) :: l) <> None.
 Proof. intros A l x a z H. cbn. destruct (String.eqb z x); [discriminate | exact H]. Qed.
 
-(** ** The current names *)
-
-Lemma cur_get_set_eq : forall μ y a, cur_get (cur_set μ y a) y = a.
-Proof. intros. unfold cur_get, cur_set. now rewrite assoc_cons_eq. Qed.
-
-Lemma cur_get_set_neq : forall μ y a z, z <> y -> cur_get (cur_set μ y a) z = cur_get μ z.
-Proof. intros. unfold cur_get, cur_set. now rewrite assoc_cons_neq. Qed.
-
-Lemma cur_get_call_in : forall μ r X y, In y X -> cur_get (cur_call μ r X) y = AVar (copy_name r y).
-Proof.
-  intros μ r X y H. unfold cur_get, cur_call.
-  pose proof (assoc_map_In (fun y => AVar (copy_name r y)) y X H) as E. cbn beta in E.
-  now rewrite assoc_app, E.
-Qed.
-
-Lemma cur_get_call_out : forall μ r X y, ~ In y X -> cur_get (cur_call μ r X) y = cur_get μ y.
-Proof.
-  intros μ r X y H. unfold cur_get, cur_call.
-  pose proof (assoc_map_not_In (fun y => AVar (copy_name r y)) y X H) as E. cbn beta in E.
-  now rewrite assoc_app, E.
-Qed.
-
 (** ** The copies of a call
 
     After [let x = f(…)] the variables of [modifies] bear the names
@@ -828,14 +482,6 @@ Qed.
 
 Definition copies (x : string) (X : list string) (σ : store) : env :=
   flat_map (fun y => match assoc y σ with Some w => [(copy_name x y, w)] | None => [] end) X.
-
-Lemma append_inj_r : forall p s t, (p ++ s = p ++ t)%string -> s = t.
-Proof. induction p as [|c p IH]; intros s t H; cbn in H; [exact H | injection H as H; exact (IH s t H)]. Qed.
-
-Lemma copy_name_inj_r : forall r y1 y2, copy_name r y1 = copy_name r y2 -> y1 = y2.
-Proof.
-  intros r y1 y2 H. unfold copy_name, dotted in H. apply append_inj_r in H. cbn in H. now injection H.
-Qed.
 
 Lemma assoc_copies_memb : forall x X σ y,
   assoc (copy_name x y) (copies x X σ) = if memb y X then assoc y σ else None.

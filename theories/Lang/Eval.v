@@ -50,6 +50,16 @@ Definition set_at (l : list Z) (i v : Z) : result stuck value :=
 Definition pop_last (l : list Z) : result stuck value :=
   match l with [] => Err SEmpty | _ => Ok (VArr (removelast l)) end.
 
+(** The bounds as arithmetic, and the lengths after [set] and [pop]. *)
+Lemma in_bounds_spec : forall l i, in_bounds l i = true <-> 0 <= i < Z.of_nat (length l).
+Proof. intros l i. unfold in_bounds. rewrite andb_true_iff, Z.leb_le, Z.ltb_lt. reflexivity. Qed.
+
+Lemma replace_nth_length : forall l n v, length (replace_nth l n v) = length l.
+Proof. induction l as [|x l IH]; intros [|n] v; cbn; auto. Qed.
+
+Lemma removelast_length : forall (l : list Z), l <> [] -> length (removelast l) = (length l - 1)%nat.
+Proof. intros l H. rewrite (app_removelast_last 0 H) at 2. rewrite length_app. cbn. lia. Qed.
+
 Definition eval_prim (p : prim) (vs : list value) : result stuck value :=
   match p, vs with
   | PAdd, [VInt a; VInt b] => Ok (VInt (a + b))

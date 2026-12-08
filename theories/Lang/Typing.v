@@ -247,6 +247,23 @@ Proof.
     exfalso. apply Hn. change y with (fst (y, a)). apply in_map, Hin.
 Qed.
 
+(** The state variables: a pair of Δ is the one [assoc] finds, and its
+    type is an integer or an array. *)
+Section Delta.
+  Variable Δ : senv.
+  Hypothesis HΔ : delta_ok Δ = true.
+
+  Lemma delta_assoc : forall y U, In (y, U) Δ -> assoc y Δ = Some U.
+  Proof. intros y U H. exact (nodup_in_assoc Δ y U (delta_ok_nodup Δ HΔ) H). Qed.
+
+  Lemma delta_ty : forall y U, assoc y Δ = Some U -> U = TyInt \/ U = TyArr.
+  Proof.
+    intros y U H. apply assoc_some_In in H. pose proof HΔ as H0. unfold delta_ok in H0.
+    apply andb_prop in H0 as [_ Hf]. rewrite forallb_forall in Hf. specialize (Hf _ H).
+    apply andb_prop in Hf as [_ Hs]. cbn [snd] in Hs. destruct U; try discriminate Hs; auto.
+  Qed.
+End Delta.
+
 Lemma fresh_ok_inv : forall m Δ Γ x, fresh_ok m Δ Γ x = true ->
   let_ok m x = true /\ assoc x Γ = None /\ assoc x Δ = None.
 Proof.

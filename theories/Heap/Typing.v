@@ -16,7 +16,11 @@
     - The pre- and postcondition: no unknowns and no booleans; their
       integers are declared names of either kind, the names under [len]
       are address names.  The scope is assembled by hand, without
-      [scope_of] of lecture 9, whose integers and arrays are apart. *)
+      [scope_of] of lecture 9, whose integers and arrays are apart.
+
+    [bind_tt] splits a sequence of checks that passed; [addr_ok_in]
+    and [addr_name]: a name accepted as an address name is one, and is
+    declared. *)
 
 From Stdlib Require Import String List Bool.
 Import ListNotations.
@@ -76,3 +80,14 @@ Section Check.
     let* _ := require (forallb hformula_ok (h_post H :: h_pre H)) "the pre- and postcondition: scope or sorts" in
     hcmd_ok (h_cmd H).
 End Check.
+
+(** ** What a check gives *)
+
+Lemma bind_tt : forall (r k : result string unit), bind r (fun _ => k) = Ok tt -> r = Ok tt /\ k = Ok tt.
+Proof. intros [[] | e] k E; cbn in E; [split; [reflexivity | exact E] | discriminate E]. Qed.
+
+Lemma addr_ok_in : forall {H : htriple} a, addr_ok H a = Ok tt -> In a (h_addrs H).
+Proof. intros H a E. unfold addr_ok, is_addr in E. apply require_ok in E. now apply memb_In. Qed.
+
+Lemma addr_name : forall {H : htriple} a, In a (h_addrs H) -> In a (hnames H).
+Proof. intros H a Ha. unfold hnames. apply in_or_app. now right. Qed.

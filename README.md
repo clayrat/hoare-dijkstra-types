@@ -32,7 +32,8 @@ weakening of lecture 9, rechecked by algorithm 1; two oracles over the
 solver, one that splits a hypothesis `t ≠ u` into `t < u` and `u < t`, one
 that answers from a table of lemmas proved in Rocq; and the heap variant:
 arrays in a heap, immutable address names that may alias, its own checker
-and evaluator, and the rule of `pop b` by the cases of the addresses.
+and evaluator, the rule of `pop b` by the cases of the addresses, and its
+guarantee against that evaluator.
 
 Definitions, algorithms and proofs are in Rocq, extracted to OCaml with the
 exact integers of Zarith; a thin OCaml shell prints the demonstrations; a
@@ -65,7 +66,8 @@ zarith for the extraction and the native reference; z3 or cvc5 for
 Level 2 of the implementation plan is reached: the operational guarantee
 of algorithm 2 (stage 4), the agreement of the two algorithms at every
 program and, from the two, the guarantee of algorithm 1 (stage 6) are
-proved.
+proved. Of level 3, the guarantee of the heap variant against its own
+evaluator is proved too.
 
 | Component | Status |
 |---|---|
@@ -78,14 +80,14 @@ proved.
 | the translation, loops with ghost parameters, the agreement (stage 6) | done; the two algorithms agree at every admissible program, and a program accepted by algorithm 1, run through its translation, is never stuck: it times out or returns in an admissible state satisfying the postcondition |
 | the inference of loop invariants (stage 7) | done; an inferred program differs in its invariants only and is accepted by algorithm 1 |
 | the oracles over an oracle (stage 8) | done; both proved sound; the lemma of demonstration 3 proved by `lia` |
-| the heap variant (stage 9) | done; demonstration 2 accepted with `a ≠ b` and stuck without it; the guarantee against its evaluator stated, open |
+| the heap variant (stage 9) | done; demonstration 2 accepted with `a ≠ b` and stuck without it; the guarantee against its evaluator proved: a typed triple with valid obligations runs from every admissible state of its precondition without `Stuck`, into an admissible state of its postcondition |
 | extraction, demonstrations 1–4, regressions, native reference (stage 10) | done |
 
 ## What is proved
 
 [theories/Contracts.v](theories/Contracts.v) states every guarantee as a
 `Prop`; a contract followed by `…_holds` is proved, one without is open.
-`make assumptions` checks that the 29 proved contracts are closed under the
+`make assumptions` checks that the 30 proved contracts are closed under the
 global context.
 
 - **Names.** A name splits uniquely at its last dot; the generated forms
@@ -136,9 +138,11 @@ global context.
   the one that gives every state variable the value of its current
   name. A simulation by induction on the command carries this
   equivalence through reads, writes, calls and loops
-  ([theories/Vc/Sim.v](theories/Vc/Sim.v)). It is not an equivalence
-  valuation by valuation: where algorithm 1 substitutes a term,
-  algorithm 2 has a hypothesis that names it. For `x := 1 + 2` against
+  ([theories/Vc/Sim.v](theories/Vc/Sim.v), over the relation of
+  [theories/Vc/SimRel.v](theories/Vc/SimRel.v), for the commands that
+  meet the conditions of [theories/Vc/SimCond.v](theories/Vc/SimCond.v)).
+  It is not an equivalence valuation by valuation: where algorithm 1
+  substitutes a term, algorithm 2 has a hypothesis that names it. For `x := 1 + 2` against
   `x = 0` the formula of algorithm 1 is the goal `1 + 2 = 0`, false in
   every valuation. The formula of algorithm 2 has, beside the trivial
   precondition of `+`, a node `WAll "tmp.0"` over the implication
@@ -176,14 +180,28 @@ global context.
   without it the program is unsafe indeed: an admissible state of its
   precondition — one address, an array of one element — runs into
   `Stuck (SBounds [] 0 0)`.
+- **The guarantee of the heap variant.** A triple typed by its checker
+  whose obligations are all valid runs from every admissible state of its
+  precondition without `Stuck`, into an admissible state of its
+  postcondition (`heap_sound`). The variant has no loops and no calls, so
+  its evaluator has no fuel and the run ends: no `Timeout` here. The
+  proof ([theories/Heap/Sound.v](theories/Heap/Sound.v), with the
+  valuations of a state in
+  [theories/Heap/Valuation.v](theories/Heap/Valuation.v) and the facts of
+  `hwp` in [theories/Heap/WpFacts.v](theories/Heap/WpFacts.v)) is one
+  induction on the command, forward along the run. A state has many valuations:
+  those that give every declared name its integer and `len a` the length
+  of the array at the address of `a`; the value of a read is not in the
+  logic, so the proof keeps the values read so far and the set of
+  valuations that give them to the names `rd.N`. At `pop b` the
+  addresses in a valuation choose one of the 3ᵏ branches of the rule,
+  and the hypothesis `len a = len b` of a case `a = b` holds because one
+  address has one array.
 
 ## Open
 
-[theories/Contracts.v](theories/Contracts.v) states them precisely:
-
-- the conditional lemma of Known (`known_conditional`);
-- the guarantee of the heap variant against its own evaluator
-  (`heap_sound`).
+[theories/Contracts.v](theories/Contracts.v) states it precisely: the
+conditional lemma of Known (`known_conditional`).
 
 Not in this release: a shared continuation after a conditional.  The
 translation copies the rest of a command into both branches, and both
@@ -270,18 +288,18 @@ guarantees.
 | `Model/MonoHTT.v`, `Model/ReadWrite.v` | Хоаров тип над монолитным состоянием |
 | `Lang/Names.v`, `Lang/Syntax.v`, `Lang/Store.v`, `Lang/Typing.v`, `Lang/Eval.v`, `Lang/EvalFacts.v` | Язык и соглашения |
 | `Lang/Embed.v` | Язык и соглашения: ANF лекции 9 внутри языка лекции 10 |
-| `Logic/Valid.v`, `Logic/Wpf.v`, `Logic/Wsem.v` | — (shared by both algorithms and the heap variant: the validity of a list of obligations, the operations on `wpf`; the meaning of `wpf` in one valuation, for the agreement) |
-| `HoareTy/Spec.v`, `HoareTy/Gen.v`, `HoareTy/Index.v`, `HoareTy/Check.v`, `HoareTy/Env.v` | Ход изложения, §6: тройка как тип; алгоритм 2 |
+| `Logic/Valid.v`, `Logic/Wpf.v`, `Logic/Wsem.v` | — (shared by both algorithms and the heap variant: the validity of a list of obligations, the operations on `wpf`; the meaning of `wpf` in one valuation, for the agreement and the guarantee of the heap variant) |
+| `HoareTy/Spec.v`, `HoareTy/Gen.v`, `HoareTy/Index.v`, `HoareTy/Check.v`, `HoareTy/Chain.v`, `HoareTy/Env.v` | Ход изложения, §6: тройка как тип; алгоритм 2 |
 | `HoareTy/Sound.v` | Ход изложения, §6: операционная гарантия алгоритма 2 |
 | `While/Syntax.v`, `While/Mod.v`, `While/Number.v` | Язык и соглашения: команды WHILE |
 | `While/Known.v` | Ход изложения, §3: циклы, правило постоянства |
 | `While/Translate.v` | Язык и соглашения: перевод ⟦c⟧ |
 | `Vc/Term.v`, `Vc/Wp.v`, `Vc/Check.v` | Ход изложения, §2–3: wp над состоянием, циклы; алгоритм 1 |
-| `Vc/AgreeSpec.v`, `Vc/Agree.v`, `Vc/Sim.v`, `Vc/Source.v`, `Vc/AgreeAll.v` | Два основных алгоритма: согласованность |
+| `Vc/AgreeSpec.v`, `Vc/Agree.v`, `Vc/SimCond.v`, `Vc/SimRel.v`, `Vc/Sim.v`, `Vc/Source.v`, `Vc/AgreeAll.v` | Два основных алгоритма: согласованность |
 | `Infer/LoopTemplate.v`, `Infer/Infer.v` | Ход изложения, §3: вывод инварианта; демонстрация 1 |
 | `Oracle/Neq.v` | Ход изложения, §4; демонстрация 2 |
 | `Oracle/Lemmas.v` | Сопровождающий артефакт: демонстрация 3, упражнение 4 |
-| `Heap/Syntax.v`, `Heap/Typing.v`, `Heap/Eval.v`, `Heap/Wp.v`, `Heap/Check.v` | Ход изложения, §4: алиасинг и нелокальность; упражнение 11 |
+| `Heap/Syntax.v`, `Heap/Typing.v`, `Heap/Eval.v`, `Heap/Wp.v`, `Heap/Check.v`, `Heap/Valuation.v`, `Heap/WpFacts.v`, `Heap/Sound.v` | Ход изложения, §4: алиасинг и нелокальность; упражнение 11 |
 | `Examples/Trace.v` | Упражнение 1; демонстрация 4 |
 | `Examples/Sum.v` | Язык и соглашения: суммирование; демонстрация 1 |
 | `Examples/ReadCall.v`, `Examples/ProcLoop.v` | — (the agreement of the two algorithms) |

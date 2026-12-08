@@ -28,8 +28,8 @@
       lemmas, and the lemma of demonstration 3;
     - stage 9: what the check of the heap variant accepts is typed and
       valid; demonstration 2, accepted with [a ≠ b] and stuck without
-      it; the guarantee of the heap variant against its own evaluator,
-      open (level 3);
+      it; the guarantee of the heap variant against its own evaluator
+      ([Heap/Sound.v]);
     - level 3: the computed index denotes the composition of [wret],
       [wbind] and [wOf]; the embedding of the language of lecture 9.
 
@@ -39,9 +39,9 @@
     at every pre- and postcondition of the main triple.  Stage 6 adds
     the agreement at a procedure with a loop whose procedure has ghost
     parameters (Examples/ProcLoop.v).  Step 8 of the order of work adds
-    the agreement at every program (Vc/Sim.v, Vc/Source.v,
-    Vc/AgreeAll.v) and, from it and the guarantee of stage 4, the
-    guarantee of algorithm 1.
+    the agreement at every program (Vc/SimCond.v, Vc/SimRel.v,
+    Vc/Sim.v, Vc/Source.v, Vc/AgreeAll.v) and, from it and the guarantee
+    of stage 4, the guarantee of algorithm 1.
 
     Proved already: the names (stage 0), the model (decision 7), the
     evaluator (stage 1), the primitives and the index (stage 2), the
@@ -622,12 +622,19 @@ Proof. intros C oracle H Ho Ha. exact (check_heap_valid oracle H Ho Ha). Qed.
     admissible state of its postcondition.  A formula is read in a
     state by [hval]: [len a] is the length of the array at the address
     of [a].  The obligations know that two names at one address have one
-    length only in the branches of the rule of [pop].  Open (level 3). *)
+    length only in the branches of the rule of [pop].  The variant has
+    no loops and no calls, so the run has no fuel and ends: here the
+    guarantee is total, not up to [Timeout] as on the main line. *)
 Definition heap_sound : Prop :=
   forall H s, ty_heap (hnumber H) = Ok tt ->
     (forall ob, In ob (heap_obligations (hnumber H)) -> valid ob) ->
     hadm H s = true -> Forall (hsat s) (h_pre H) ->
     exists s', hrun (h_cmd H) s = HDone s' /\ hadm H s' = true /\ hsat s' (h_post H).
+
+From Hoare.Heap Require Import Sound.
+
+Theorem heap_sound_holds : heap_sound.
+Proof. exact heap_guarantee. Qed.
 
 (** Demonstration 2, accepted: with [a ≠ b], split by Oracle/Neq.v,
     the difference solver accepts the shortening through the second

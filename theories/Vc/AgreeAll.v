@@ -14,9 +14,11 @@
       all the loops, then the client ([hoare_side]);
     - a procedure against its function, the main command against the
       client, the body of a loop against the procedure of the loop: the
-      three theorems of Vc/Sim.v ([proc_iff], [client_iff], [loop_iff]),
-      whose premises are the facts of Vc/Source.v about an admissible
-      program ([main_facts], [proc_facts]).
+      three theorems of Vc/Sim.v ([proc_agree], [main_agree],
+      [loop_agree]), stated here over the lists of obligations
+      ([proc_iff], [client_iff], [loop_iff]); their premises are the
+      facts of Vc/Source.v about an admissible program ([main_facts],
+      [proc_facts]).
 
     [modifies]: the writes of the translation of a command are within X
     exactly when [mod] of the command is ([tr_writes]); the procedure of
@@ -40,7 +42,7 @@ From Hoare.Lang Require Import Names Syntax Typing.
 From Hoare.HoareTy Require Import Spec Gen Index.
 From Hoare.HoareTy Require Import Check(pre_hyps, fun_obligations, prog_obligations, client_obligations).
 From Hoare.While Require Import Syntax Mod Known Number Translate.
-From Hoare.Vc Require Import Wp Check AgreeSpec Agree Sim Source.
+From Hoare.Vc Require Import Wp Check AgreeSpec Agree SimCond Sim Source.
 
 Local Open Scope list_scope.
 
@@ -548,7 +550,7 @@ Qed.
 (** ** Validity, not truth in one valuation
 
     [agree_all] equates the validity of the two lists, and [sim] of
-    Vc/Sim.v, behind it, two statements, each over all the valuations of
+    Vc/SimRel.v, behind it, two statements, each over all the valuations of
     its side that have non-negative array lengths and satisfy the
     hypotheses.  In one valuation the two formulas may differ.  For
     [x := 1 + 2] against [x = 0] algorithm 1 substitutes: its formula is

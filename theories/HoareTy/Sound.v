@@ -39,10 +39,10 @@
     [B] ([ret_view]).  The top level instantiates [F] with the
     environment of the postcondition (Spec.v). *)
 
-From Stdlib Require Import String List Bool ZArith Lia.
+From Stdlib Require Import String List.
 Import ListNotations.
 From Liquid.Common Require Import Result Assoc.
-From Liquid.Logic Require Import Formula Subst Obligation.
+From Liquid.Logic Require Import Formula Obligation.
 From Liquid.Lang Require Import Typing(nu, tenv, atom_ty, ty_eqb_eq, args_ok_atoms_ty).
 From Liquid.Lang Require Import Eval(eval_atom, eval_atoms, eval_cond, bind_params).
 From Liquid.Refine Require Import Env(hold, scoped, scoped_names, scoped_mono, holds_assoc_agree,
@@ -52,7 +52,7 @@ From Liquid.Refine Require Import Sound(emit_hold).
 From Liquid.Refine Require Import Check(client_scope).
 From Hoare.Logic Require Import Valid.
 From Hoare.Lang Require Import Names Syntax Store Typing Eval EvalFacts.
-From Hoare.HoareTy Require Import Spec Gen Env Check.
+From Hoare.HoareTy Require Import Spec Gen Chain Env Check.
 
 Lemma var_ok_let : forall m z, var_ok z = true -> let_ok m z = true.
 Proof.

@@ -9,9 +9,9 @@
 
     [check_heap_valid]: what a sound oracle accepts is typed and all its
     obligations are valid.  That such a triple then runs from every
-    admissible state of its precondition without [Stuck], into its
-    postcondition, is the open obligation [heap_sound] of Contracts.v
-    (level 3). *)
+    admissible state of its precondition without [Stuck], into an
+    admissible state of its postcondition, is [heap_guarantee] of
+    Heap/Sound.v ([heap_sound] of Contracts.v). *)
 
 From Stdlib Require Import String List Bool.
 Import ListNotations.

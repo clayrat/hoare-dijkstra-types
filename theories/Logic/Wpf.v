@@ -11,7 +11,10 @@
     - [wmap f w]: [f] in every goal and hypothesis; [wsubst] puts terms
       for names with [fsubst] of lecture 9, [wsubst_node] a term for the
       node [len a] with [fsubst_node] of its solver: [len a] is no
-      variable that [fsubst] could replace.
+      variable that [fsubst] could replace;
+    - [wlens w]: the names under [len] in [w], in the order of their
+      occurrence; [wlens_wmap]: [wmap f] adds to them what [f] adds in
+      a formula.
 
     The substitution goes through the binders without renaming.  It is
     applied where it captures nothing: why, see Vc/Wp.v.  The module
@@ -48,3 +51,24 @@ Fixpoint wmap (f : formula -> formula) (w : wpf) : wpf :=
 Definition wsubst (s : subst) (w : wpf) : wpf := wmap (fsubst s) w.
 
 Definition wsubst_node (n : node) (t : term) (w : wpf) : wpf := wmap (fsubst_node n t) w.
+
+(** ** The names under [len] *)
+
+Fixpoint wlens (w : wpf) : list string :=
+  match w with
+  | WGoal _ g => flens g
+  | WAnd w1 w2 => wlens w1 ++ wlens w2
+  | WImp h w' => flens h ++ wlens w'
+  | WAll _ w' => wlens w'
+  end.
+
+Lemma wlens_wmap : forall (f : formula -> formula) (Q : string -> Prop) w,
+  (forall p a, In a (flens (f p)) -> In a (flens p) \/ Q a) ->
+  forall a, In a (wlens (wmap f w)) -> In a (wlens w) \/ Q a.
+Proof.
+  intros f Q w Hf. induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; intros a; cbn [wmap wlens].
+  - apply Hf.
+  - rewrite !in_app_iff. intros [Hin | Hin]; [apply IH1 in Hin | apply IH2 in Hin]; tauto.
+  - rewrite !in_app_iff. intros [Hin | Hin]; [apply Hf in Hin | apply IH in Hin]; tauto.
+  - apply IH.
+Qed.

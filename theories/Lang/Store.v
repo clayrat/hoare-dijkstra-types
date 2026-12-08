@@ -133,6 +133,19 @@ Qed.
 Lemma has_assoc : forall {A} y (l : list (string * A)), has y l = true -> assoc y l <> None.
 Proof. intros A y l H E. apply has_false in E. congruence. Qed.
 
+(** ** A lookup in a concatenation *)
+
+Lemma assoc_app : forall {A} x (l1 l2 : list (string * A)),
+  assoc x (l1 ++ l2)%list = match assoc x l1 with Some a => Some a | None => assoc x l2 end.
+Proof.
+  intros A x l1 l2. induction l1 as [|[y a] l1 IH]; cbn; [reflexivity | ].
+  destruct (String.eqb x y); [reflexivity | exact IH].
+Qed.
+
+Lemma assoc_app_some : forall {A} x (l1 l2 : list (string * A)) a,
+  assoc x l1 = Some a -> assoc x (l1 ++ l2)%list = Some a.
+Proof. intros A x l1 l2 a H. rewrite assoc_app, H. reflexivity. Qed.
+
 (** ** Maps that grow
 
     [extends E E']: [E'] keeps every binding of [E].  It is polymorphic

@@ -50,13 +50,14 @@
       the variables of its [modifies] and calls only procedures whose
       [modifies] is included in it.  It gives no obligations. *)
 
-From Stdlib Require Import String List Bool ZArith.
+From Stdlib Require Import String List ZArith.
 Import ListNotations.
 From Liquid.Common Require Import Assoc.
 From Liquid.Logic Require Import Formula.
 From Liquid.Lang Require Import Typing(nu, distinct, distinct_NoDup).
+From Liquid.Lang Require Import Eval(bind_params).
 From Liquid.Refine Require Import Env(hold, scoped).
-From Liquid.Refine Require Import Spec(contract(..), c_pre, c_post, scope_of).
+From Liquid.Refine Require Import Spec(contract(..), scope_of).
 From Hoare.Lang Require Import Names Syntax Store.
 
 Local Open Scope string_scope.
@@ -103,6 +104,81 @@ Definition post_holds (c : hcontract) (ps : list (string * ty)) (vs gvs : list v
 (** Values of the declared types, one for each parameter. *)
 Definition vals_typed (ps : list (string * ty)) (vs : list value) : Prop :=
   Forall2 (fun p v => has_ty v (snd p) = true) ps vs.
+
+(** ** Lookups in the environments of a contract *)
+
+Lemma assoc_old_env : forall σ y, assoc (old_name y) (old_env σ) = assoc y σ.
+Proof.
+  induction σ as [|[x v] σ IH]; intros y; cbn; [reflexivity | ].
+  destruct (String.eqb_spec (old_name y) (old_name x)) as [E | Hne].
+  - apply old_name_inj in E. subst. now rewrite String.eqb_refl.
+  - destruct (String.eqb_spec y x) as [-> | _]; [contradiction | apply IH].
+Qed.
+
+Lemma assoc_old_env_plain : forall σ z, plain z = true -> assoc z (old_env σ) = None.
+Proof.
+  induction σ as [|[x v] σ IH]; intros z Hz; [reflexivity | ].
+  cbn [old_env map fst snd assoc]. fold (old_env σ).
+  destruct (String.eqb_spec z (old_name x)) as [-> | _]; [ | apply IH, Hz].
+  unfold old_name in Hz. rewrite plain_dotted in Hz. discriminate Hz.
+Qed.
+
+Lemma assoc_bind_vals_none : forall ps vs y, assoc y ps = None -> assoc y (bind_vals ps vs) = None.
+Proof.
+  induction ps as [|[x T] ps IH]; intros [|v vs] y H; cbn in *; try reflexivity.
+  destruct (String.eqb y x); [discriminate H | apply IH, H].
+Qed.
+
+Lemma assoc_bind_vals : forall ps vs y U, vals_typed ps vs -> assoc y ps = Some U ->
+  exists v, assoc y (bind_vals ps vs) = Some v /\ has_ty v U = true.
+Proof.
+  intros ps vs y U H. induction H as [|[x T] v ps vs Hv _ IH]; intros Hy; cbn in *; [discriminate Hy | ].
+  destruct (String.eqb y x); [injection Hy as <-; eauto | exact (IH Hy)].
+Qed.
+
+Lemma bind_params_vals : forall ps vs ρ, bind_params ps vs = Some ρ -> ρ = bind_vals ps vs.
+Proof.
+  induction ps as [|[x T] ps IH]; intros [|v vs] ρ H; cbn in H; try discriminate H.
+  - injection H as <-. reflexivity.
+  - destruct (bind_params ps vs) as [ρ' | ] eqn:E; [ | discriminate H]. injection H as <-.
+    cbn. f_equal. exact (IH vs ρ' E).
+Qed.
+
+Lemma pre_env_args : forall ps vs G gvs σ y w,
+  assoc y (bind_vals ps vs ++ bind_vals G gvs) = Some w -> assoc y (pre_env ps vs G gvs σ) = Some w.
+Proof. intros. unfold pre_env. rewrite app_assoc. now apply assoc_app_some. Qed.
+
+Lemma pre_env_state : forall ps vs G gvs σ y, assoc y ps = None -> assoc y G = None ->
+  assoc y (pre_env ps vs G gvs σ) = assoc y σ.
+Proof.
+  intros ps vs G gvs σ y H1 H2. unfold pre_env.
+  now rewrite !assoc_app, (assoc_bind_vals_none ps vs y H1), (assoc_bind_vals_none G gvs y H2).
+Qed.
+
+Lemma post_env_args : forall ps vs G gvs v σ σ' y w, y <> nu ->
+  assoc y (bind_vals ps vs ++ bind_vals G gvs) = Some w -> assoc y (post_env ps vs G gvs v σ σ') = Some w.
+Proof.
+  intros. unfold post_env. rewrite assoc_cons_neq by assumption. rewrite app_assoc. now apply assoc_app_some.
+Qed.
+
+Lemma post_env_state : forall ps vs G gvs v σ σ' y, y <> nu -> assoc y ps = None -> assoc y G = None ->
+  plain y = true -> assoc y (post_env ps vs G gvs v σ σ') = assoc y σ'.
+Proof.
+  intros ps vs G gvs v σ σ' y Hn H1 H2 Hp. unfold post_env. rewrite assoc_cons_neq by exact Hn.
+  now rewrite !assoc_app, (assoc_bind_vals_none ps vs y H1), (assoc_bind_vals_none G gvs y H2),
+    (assoc_old_env_plain σ y Hp).
+Qed.
+
+Lemma post_env_old : forall ps vs G gvs v σ σ' y w,
+  assoc (old_name y) ps = None -> assoc (old_name y) G = None -> assoc y σ = Some w ->
+  assoc (old_name y) (post_env ps vs G gvs v σ σ') = Some w.
+Proof.
+  intros ps vs G gvs v σ σ' y w H1 H2 Hy. unfold post_env.
+  rewrite assoc_cons_neq by (intros E; pose proof nu_plain as Hp; rewrite <- E in Hp;
+                              unfold old_name in Hp; rewrite plain_dotted in Hp; discriminate Hp).
+  now rewrite !assoc_app, (assoc_bind_vals_none ps vs _ H1), (assoc_bind_vals_none G gvs _ H2),
+    assoc_old_env, Hy.
+Qed.
 
 (** ** The contract of a procedure *)
 

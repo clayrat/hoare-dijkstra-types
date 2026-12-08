@@ -25,7 +25,10 @@
     at the address of every address name an array of zeros of its
     length.  When two names share an address, the first one gives the
     length: a counter-model may give them two, the logic not knowing that
-    one address has one length, and then the state is no model of it. *)
+    one address has one length, and then the state is no model of it.
+
+    [heval_num]: a command and its numbering (While/Number.v) have one
+    run; the evaluator does not read the names of the reads. *)
 
 From Stdlib Require Import String List Bool ZArith.
 Import ListNotations.
@@ -33,7 +36,7 @@ From Liquid.Common Require Import Assoc Result.
 From Liquid.Logic Require Import Formula.
 From Hoare.Lang Require Import Store(stuck(..), assoc_update).
 From Hoare.Lang Require Import Eval(in_bounds, replace_nth).
-From Hoare.While Require Import Syntax.
+From Hoare.While Require Import Syntax Number.
 From Hoare.Heap Require Import Syntax.
 
 Local Open Scope string_scope.
@@ -151,3 +154,75 @@ Definition state_of_cmodel (H : htriple) (m : cmodel) : hstate :=
         | Some _ => h
         | None => app h [(vint ρ a, repeat 0 (Z.to_nat (vlen ρ a)))]
         end) (h_addrs H) []).
+
+(** ** The heap after a write *)
+
+Lemma hlookup_hupdate : forall p l h q,
+  hlookup q (hupdate p l h) =
+  if Z.eqb q p then match hlookup p h with Some _ => Some l | None => None end else hlookup q h.
+Proof.
+  intros p l h q. induction h as [|[r l'] h IH]; cbn [hupdate hlookup].
+  - destruct (Z.eqb q p); reflexivity.
+  - destruct (Z.eqb_spec p r) as [-> | Hpr]; cbn [hlookup].
+    + destruct (Z.eqb_spec q r); reflexivity.
+    + rewrite IH. destruct (Z.eqb_spec q r) as [-> | Hqr]; [ | reflexivity].
+      destruct (Z.eqb_spec r p); [congruence | reflexivity].
+Qed.
+
+Lemma hlookup_set_at : forall s p l l', hlookup p (hs_heap s) = Some l ->
+  hlookup p (hs_heap (set_heap s p l')) = Some l'.
+Proof. intros s p l l' E. cbn [set_heap hs_heap]. now rewrite hlookup_hupdate, Z.eqb_refl, E. Qed.
+
+Lemma hlookup_set_other : forall s p l' q, q <> p ->
+  hlookup q (hs_heap (set_heap s p l')) = hlookup q (hs_heap s).
+Proof.
+  intros s p l' q Hne. cbn [set_heap hs_heap]. rewrite hlookup_hupdate.
+  destruct (Z.eqb_spec q p); [contradiction | reflexivity].
+Qed.
+
+(** ** The numbered command runs alike *)
+
+Lemma hterm_num : forall s t n t' n', num_term t n = (t', n') -> hterm s t' = hterm s t.
+Proof.
+  intros s. induction t as [x | z | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 | a | r a i IH]; intros n t' n' E;
+    cbn [num_term] in E.
+  - injection E as <- _. reflexivity.
+  - injection E as <- _. reflexivity.
+  - destruct (num_term t1 n) as [t1' n1] eqn:E1. destruct (num_term t2 n1) as [t2' n2] eqn:E2.
+    injection E as <- _. cbn [hterm]. now rewrite (IH1 _ _ _ E1), (IH2 _ _ _ E2).
+  - destruct (num_term t1 n) as [t1' n1] eqn:E1. destruct (num_term t2 n1) as [t2' n2] eqn:E2.
+    injection E as <- _. cbn [hterm]. now rewrite (IH1 _ _ _ E1), (IH2 _ _ _ E2).
+  - injection E as <- _. reflexivity.
+  - destruct (num_term i n) as [i' n1] eqn:E1. injection E as <- _. cbn [hterm]. now rewrite (IH _ _ _ E1).
+Qed.
+
+Lemma hcond_num : forall s b n b' n', num_cond b n = (b', n') -> hcond s b' = hcond s b.
+Proof.
+  intros s b n b' n' E.
+  destruct b as [t1 t2 | t1 t2 | t1 t2]; cbn [num_cond] in E;
+    destruct (num_term t1 n) as [t1' n1] eqn:E1; destruct (num_term t2 n1) as [t2' n2] eqn:E2;
+    injection E as <- _; cbn [hcond]; now rewrite (hterm_num s _ _ _ _ E1), (hterm_num s _ _ _ _ E2).
+Qed.
+
+Lemma heval_num : forall c k c' k' s, num_cmd c k = (c', k') -> heval c' s = heval c s.
+Proof.
+  induction c as [ | x t | a i t | b | c1 IH1 c2 IH2 | b c1 IH1 c2 IH2 | r lp b inv body IH | r p];
+    intros k c' k' s E; cbn [num_cmd] in E.
+  - injection E as <- _. reflexivity.
+  - destruct (num_term t (n_rd k)) as [t' n] eqn:Et. injection E as <- _. cbn [heval].
+    now rewrite (hterm_num s _ _ _ _ Et).
+  - destruct (num_term i (n_rd k)) as [i' n1] eqn:Ei. destruct (num_term t n1) as [t' n2] eqn:Et.
+    injection E as <- _. cbn [heval]. now rewrite (hterm_num s _ _ _ _ Ei), (hterm_num s _ _ _ _ Et).
+  - injection E as <- _. reflexivity.
+  - destruct (num_cmd c1 k) as [c1' k1] eqn:E1. destruct (num_cmd c2 k1) as [c2' k2] eqn:E2.
+    injection E as <- _. cbn [heval]. rewrite (IH1 _ _ _ s E1).
+    destruct (heval c1 s) as [s1 | e]; cbn [bind]; [exact (IH2 _ _ _ s1 E2) | reflexivity].
+  - destruct (num_cond b (n_rd k)) as [b' n] eqn:Eb. destruct (num_cmd c1 (with_rd k n)) as [c1' k1] eqn:E1.
+    destruct (num_cmd c2 k1) as [c2' k2] eqn:E2. injection E as <- _. cbn [heval].
+    rewrite (hcond_num s _ _ _ _ Eb).
+    destruct (hcond s b) as [[] | e]; cbn [bind]; [exact (IH1 _ _ _ s E1) | exact (IH2 _ _ _ s E2) | reflexivity].
+  - cbv zeta in E. destruct (num_cond b (n_rd k)) as [b' n] eqn:Eb.
+    destruct (num_cmd body (mkCnt n (S (n_cl k)) (S (n_loop k)))) as [body' k1] eqn:E1.
+    injection E as <- _. reflexivity.
+  - injection E as <- _. reflexivity.
+Qed.

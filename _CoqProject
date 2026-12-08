@@ -25,6 +25,7 @@ theories/Lang/Embed.v
 theories/HoareTy/Spec.v
 theories/HoareTy/Gen.v
 theories/HoareTy/Index.v
+theories/HoareTy/Chain.v
 theories/HoareTy/Env.v
 theories/HoareTy/Check.v
 theories/HoareTy/Sound.v
@@ -41,6 +42,8 @@ theories/Vc/Wp.v
 theories/Vc/Check.v
 theories/Vc/AgreeSpec.v
 theories/Vc/Agree.v
+theories/Vc/SimCond.v
+theories/Vc/SimRel.v
 theories/Vc/Sim.v
 theories/Vc/Source.v
 theories/Vc/AgreeAll.v
@@ -60,6 +63,9 @@ theories/Heap/Typing.v
 theories/Heap/Eval.v
 theories/Heap/Wp.v
 theories/Heap/Check.v
+theories/Heap/Valuation.v
+theories/Heap/WpFacts.v
+theories/Heap/Sound.v
 
 # Examples: the programs of the lecture, two of them proved against
 # both algorithms, the lemma of demonstration 3, and demonstration 2 over

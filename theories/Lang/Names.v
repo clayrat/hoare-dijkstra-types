@@ -88,6 +88,9 @@ Proof.
   intros [|c s] H; cbn in *; [discriminate|]. now apply negb_true_iff in H.
 Qed.
 
+Lemma nu_plain : plain nu = true.
+Proof. reflexivity. Qed.
+
 (** ** Numbers in decimal *)
 
 Definition decimal (n : nat) : string := NilZero.string_of_uint (Nat.to_uint n).
@@ -209,11 +212,19 @@ Qed.
 Lemma classify_rd : forall n, classify (rd_name n) = KRd n.
 Proof. intros n. apply classify_numbered. Qed.
 
+Lemma rd_name_inj : forall i j, rd_name i = rd_name j -> i = j.
+Proof. intros i j E. pose proof (classify_rd i) as Hi. rewrite E, classify_rd in Hi. congruence. Qed.
+
 Lemma classify_cl : forall n, classify (cl_name n) = KCl n.
 Proof. intros n. apply classify_numbered. Qed.
 
 Lemma classify_tmp : forall n, classify (tmp_name n) = KTmp n.
 Proof. intros n. apply classify_numbered. Qed.
+
+Lemma tmp_name_inj : forall i j, tmp_name i = tmp_name j -> i = j.
+Proof.
+  intros i j E. apply (f_equal classify) in E. rewrite !classify_tmp in E. now injection E.
+Qed.
 
 Lemma classify_loop : forall j, classify (loop_name j) = KLoop j.
 Proof. intros j. apply classify_numbered. Qed.
@@ -235,8 +246,26 @@ Qed.
 Lemma classify_old : forall y, var_name y = true -> classify (old_name y) = KOld y.
 Proof. intros y Hy. unfold old_name. rewrite classify_var by exact Hy. reflexivity. Qed.
 
+Lemma old_name_inj : forall y1 y2, old_name y1 = old_name y2 -> y1 = y2.
+Proof. intros y1 y2 H. unfold old_name, dotted in H. cbn in H. now injection H. Qed.
+
+Lemma old_not_plain : forall y, plain (old_name y) = false.
+Proof. intros y. unfold old_name. apply plain_dotted. Qed.
+
+Lemma old_not_nu : forall y, old_name y <> nu.
+Proof. intros y E. pose proof (old_not_plain y) as H. rewrite E in H. discriminate H. Qed.
+
 Lemma classify_gh : forall y, var_name y = true -> classify (gh_name y) = KGh y.
 Proof. intros y Hy. unfold gh_name. rewrite classify_var by exact Hy. reflexivity. Qed.
+
+Lemma gh_name_inj : forall y1 y2, gh_name y1 = gh_name y2 -> y1 = y2.
+Proof. intros y1 y2 H. unfold gh_name, dotted in H. cbn in H. now injection H. Qed.
+
+Lemma gh_not_old : forall y y', gh_name y <> old_name y'.
+Proof. intros y y' E. unfold gh_name, old_name, dotted in E. cbn in E. discriminate E. Qed.
+
+Lemma gh_not_plain : forall y, plain (gh_name y) = false.
+Proof. intros y. apply plain_dotted. Qed.
 
 Lemma copy_base_not_reserved : forall r, copy_base r = true ->
   String.eqb r "old" = false /\ String.eqb r "gh" = false.
@@ -276,6 +305,14 @@ Proof.
   intros r1 r2 y1 y2 H1 H2 Hy1 Hy2 E.
   apply (f_equal classify) in E. rewrite !classify_copy in E by assumption.
   injection E as -> ->. split; reflexivity.
+Qed.
+
+Lemma append_inj_r : forall p s t, (p ++ s = p ++ t)%string -> s = t.
+Proof. induction p as [|c p IH]; intros s t H; cbn in H; [exact H | injection H as H; exact (IH s t H)]. Qed.
+
+Lemma copy_name_inj_r : forall r y1 y2, copy_name r y1 = copy_name r y2 -> y1 = y2.
+Proof.
+  intros r y1 y2 H. unfold copy_name, dotted in H. apply append_inj_r in H. cbn in H. now injection H.
 Qed.
 
 (** ** What may be bound, in the two modes of the checker *)
@@ -322,3 +359,7 @@ Proof.
   - unfold reserved in H. repeat (apply orb_true_iff in H as [H|H]);
       apply String.eqb_eq in H; subst x; discriminate Hp.
 Qed.
+
+(** The name of a read is no variable. *)
+Lemma rd_not_var : forall n, var_ok (rd_name n) = false.
+Proof. intros n. unfold var_ok, var_name, rd_name. now rewrite plain_dotted. Qed.

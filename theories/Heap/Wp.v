@@ -32,7 +32,7 @@ Import ListNotations.
 From Liquid.Logic Require Import Formula Subst Obligation.
 From Liquid.Refine Require Import Wp(wpf(..)).
 From Liquid.Solver Require Import Diff(node(..)).
-From Hoare.Logic Require Import Wpf(wsubst, wsubst_node).
+From Hoare.Logic Require Import Wpf(wsubst, wsubst_node, wlens).
 From Hoare.Lang Require Import Syntax.
 From Hoare.While Require Import Syntax Mod.
 From Hoare.Vc Require Import Term.
@@ -40,15 +40,9 @@ From Hoare.Vc Require Import Term.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
 
-(** ** The names under [len] *)
+(** ** The names that may share an address
 
-Fixpoint wlens (w : wpf) : list string :=
-  match w with
-  | WGoal _ g => flens g
-  | WAnd w1 w2 => wlens w1 ++ wlens w2
-  | WImp h w' => flens h ++ wlens w'
-  | WAll _ w' => wlens w'
-  end.
+    [wlens k] of Logic/Wpf.v: the names under [len] in [k]. *)
 
 (** The names of [l] not in [seen], once each, in their order. *)
 Fixpoint fresh_names (seen l : list string) : list string :=

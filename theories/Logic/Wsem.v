@@ -16,11 +16,19 @@
       formulas, each over all such valuations of its side, not two
       lists of obligations; in one valuation the two formulas may
       differ;
+    - [wsem_lens]: a formula has one meaning in two valuations with the
+      same integers and booleans and the same lengths at the names
+      under [len] in it ([wlens] of Logic/Wpf.v);
     - [veq]: two valuations equal at every name; without extensionality
-      it stands for their equality, and [holds] and [wsem] respect it;
+      it stands for their equality, and [holds] and [wsem] respect it
+      ([wsem_veq], a case of [wsem_lens]);
+    - [vset_int], [vset_len]: a valuation with one integer or one length
+      changed;
     - [wsem] under the operations of Logic/Wpf.v: a substitution is a
       change of the valuation ([wsem_wsubst], by [holds_subst] of
-      lecture 9), the binders [walls] change nothing.
+      lecture 9), a term put for [len a] is the change of that length
+      ([wsem_node], by [holds_len_node]), the binders [walls] change
+      nothing.
 
     The module depends on lecture 9 only. *)
 
@@ -30,6 +38,8 @@ From Liquid.Common Require Import Assoc.
 From Liquid.Logic Require Import Formula Subst Obligation.
 From Liquid.Refine Require Import Spec(extend).
 From Liquid.Refine Require Import Wp(wpf(..), flatten).
+From Liquid.Solver Require Import Diff(node(..), node_eqb, node_eqb_refl, node_eqb_false).
+From Liquid.Solver Require Import Elim(tsubst_node, asubst_node, fsubst_node).
 From Hoare.Logic Require Import Valid Wpf.
 
 Local Open Scope list_scope.
@@ -82,6 +92,25 @@ Proof.
   - apply IH.
 Qed.
 
+(** ** Two valuations with the same lengths under [len] *)
+
+Lemma wsem_lens : forall ki ρ1 ρ2 w,
+  (forall x, vint ρ1 x = vint ρ2 x) -> (forall x, vbool ρ1 x = vbool ρ2 x) ->
+  (forall a, In a (wlens w) -> vlen ρ1 a = vlen ρ2 a) -> wsem ki ρ1 w <-> wsem ki ρ2 w.
+Proof.
+  intros ki ρ1 ρ2 w Hi Hb. induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; cbn [wlens wsem]; intros Hl.
+  - apply holds_agree. split; [intros; apply Hi | split; [intros; apply Hb | exact Hl]].
+  - assert (A1 : wsem ki ρ1 w1 <-> wsem ki ρ2 w1) by (apply IH1; intros a Ha; apply Hl, in_or_app; now left).
+    assert (A2 : wsem ki ρ1 w2 <-> wsem ki ρ2 w2) by (apply IH2; intros a Ha; apply Hl, in_or_app; now right).
+    tauto.
+  - assert (A1 : holds ki ρ1 h <-> holds ki ρ2 h).
+    { apply holds_agree. split; [intros; apply Hi | split; [intros; apply Hb | ]].
+      intros a Ha. apply Hl, in_or_app. now left. }
+    assert (A2 : wsem ki ρ1 w <-> wsem ki ρ2 w) by (apply IH; intros a Ha; apply Hl, in_or_app; now right).
+    tauto.
+  - exact (IH Hl).
+Qed.
+
 (** ** Valuations equal at every name *)
 
 Definition veq (ρ1 ρ2 : valuation) : Prop :=
@@ -110,13 +139,7 @@ Lemma holds_veq : forall ki ρ1 ρ2 p, veq ρ1 ρ2 -> holds ki ρ1 p <-> holds k
 Proof. intros ki ρ1 ρ2 p (A & B & C). apply holds_agree. repeat split; intros; auto. Qed.
 
 Lemma wsem_veq : forall ki ρ1 ρ2 w, veq ρ1 ρ2 -> wsem ki ρ1 w <-> wsem ki ρ2 w.
-Proof.
-  intros ki ρ1 ρ2 w E. induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; cbn [wsem].
-  - exact (holds_veq ki ρ1 ρ2 g E).
-  - now rewrite IH1, IH2.
-  - now rewrite IH, (holds_veq ki ρ1 ρ2 h E).
-  - exact IH.
-Qed.
+Proof. intros ki ρ1 ρ2 w (A & B & C). apply wsem_lens; [exact A | exact B | intros a _; apply C]. Qed.
 
 Lemma subst_val_veq : forall s ρ1 ρ2, veq ρ1 ρ2 -> veq (subst_val s ρ1) (subst_val s ρ2).
 Proof.
@@ -124,6 +147,59 @@ Proof.
   - destruct (assoc x (s_int s)); [apply teval_veq, E | apply A].
   - destruct (assoc x (s_bool s)) as [[y | c] | ]; cbn; auto.
   - apply C.
+Qed.
+
+(** ** One value changed *)
+
+Definition vset_int (ρ : valuation) (x : string) (z : Z) : valuation :=
+  mkVal (fun y => if String.eqb y x then z else vint ρ y) (vbool ρ) (vlen ρ).
+
+Definition vset_len (ρ : valuation) (a : string) (z : Z) : valuation :=
+  mkVal (vint ρ) (vbool ρ) (fun b => if String.eqb b a then z else vlen ρ b).
+
+Lemma vset_int_nonneg : forall ρ x z, lens_nonneg ρ -> lens_nonneg (vset_int ρ x z).
+Proof. intros ρ x z H a. exact (H a). Qed.
+
+Lemma vset_len_nonneg : forall ρ a z, lens_nonneg ρ -> (0 <= z)%Z -> lens_nonneg (vset_len ρ a z).
+Proof. intros ρ a z H Hz b. cbn. destruct (String.eqb b a); auto. Qed.
+
+Lemma vset_int_at : forall ρ x z, vint (vset_int ρ x z) x = z.
+Proof. intros ρ x z. unfold vset_int. cbn [vint]. now rewrite String.eqb_refl. Qed.
+
+Lemma vset_int_other : forall ρ x z y, y <> x -> vint (vset_int ρ x z) y = vint ρ y.
+Proof. intros ρ x z y Hne. unfold vset_int. cbn [vint]. destruct (String.eqb_spec y x); [contradiction | reflexivity]. Qed.
+
+Lemma vset_len_at : forall ρ x z, vlen (vset_len ρ x z) x = z.
+Proof. intros ρ x z. unfold vset_len. cbn [vlen]. now rewrite String.eqb_refl. Qed.
+
+(** ** A term for the length of an array
+
+    [fsubst_node (NLen a) s] of the rule of [pop] is the change of one
+    length; [fsubst_node_holds] of lecture 9 covers only a term of the
+    same value. *)
+
+Lemma teval_len_node : forall ρ a s t,
+  teval ρ (tsubst_node (NLen a) s t) = teval (vset_len ρ a (teval ρ s)) t.
+Proof.
+  intros ρ a s t. induction t as [x | z | t1 IH1 t2 IH2 | t1 IH1 t2 IH2 | k t IH | b];
+    cbn [tsubst_node teval]; try congruence.
+  - rewrite node_eqb_false by discriminate. reflexivity.
+  - destruct (String.eqb_spec b a) as [-> | Hne].
+    + rewrite node_eqb_refl. cbn. now rewrite String.eqb_refl.
+    + rewrite node_eqb_false by congruence. cbn.
+      destruct (String.eqb_spec b a); [contradiction | reflexivity].
+Qed.
+
+Lemma holds_len_node : forall ki ρ a s p,
+  holds ki ρ (fsubst_node (NLen a) s p) <-> holds ki (vset_len ρ a (teval ρ s)) p.
+Proof.
+  intros ki ρ a s p.
+  induction p as [t1 t2 | t1 t2 | t1 t2 | b | k us | p IHp q IHq | p IHp q IHq | p IHp];
+    cbn [fsubst_node holds]; rewrite ?teval_len_node; try tauto.
+  rewrite map_map.
+  replace (map (fun u => aeval ρ (asubst_node (NLen a) s u)) us)
+    with (map (aeval (vset_len ρ a (teval ρ s))) us); [tauto | ].
+  apply map_ext. intros [t | b]; cbn; [now rewrite teval_len_node | destruct b; reflexivity].
 Qed.
 
 (** ** The operations of Logic/Wpf.v *)
@@ -141,6 +217,10 @@ Qed.
 
 Lemma wsem_wsubst : forall ki s ρ w, wsem ki ρ (wsubst s w) <-> wsem ki (subst_val s ρ) w.
 Proof. intros ki s ρ w. apply wsem_wmap. intros p. apply holds_subst. Qed.
+
+Lemma wsem_node : forall ki ρ a s w,
+  wsem ki ρ (wsubst_node (NLen a) s w) <-> wsem ki (vset_len ρ a (teval ρ s)) w.
+Proof. intros ki ρ a s w. apply wsem_wmap. intros p. apply holds_len_node. Qed.
 
 Lemma wsem_walls : forall ki ρ xs w, wsem ki ρ (walls xs w) <-> wsem ki ρ w.
 Proof. intros ki ρ xs w. induction xs as [|x xs IH]; cbn [walls wsem]; [reflexivity | exact IH]. Qed.

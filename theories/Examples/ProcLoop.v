@@ -56,6 +56,7 @@ Import ListNotations.
 From Liquid.Logic Require Import Formula Subst Obligation.
 From Liquid.Refine Require Import Spec(scope_of, extend).
 From Liquid.Refine Require Import Wp(emit).
+From Hoare.Logic Require Import Wsem(vset_int, vset_len).
 From Hoare.Lang Require Import Names Syntax Typing.
 From Hoare.HoareTy Require Import Spec Gen Check.
 From Hoare.While Require Import Syntax Number Translate.
