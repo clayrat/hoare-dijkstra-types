@@ -124,3 +124,42 @@ Proof.
   - exists v. split; [eapply assoc_update_eq; eauto | apply Hv; exact Hy].
   - rewrite (assoc_update_neq x v σ σ'' y E Hne). apply Hσ. exact Hy.
 Qed.
+
+(** ** Bound keys
+
+    A check asks [has y l] of lecture 9; a proof reads that [y] is
+    bound. *)
+
+Lemma has_assoc : forall {A} y (l : list (string * A)), has y l = true -> assoc y l <> None.
+Proof. intros A y l H E. apply has_false in E. congruence. Qed.
+
+(** ** Maps that grow
+
+    [extends E E']: [E'] keeps every binding of [E].  It is polymorphic
+    in the values, as [assoc] is: the environment of the logic in the
+    guarantee of algorithm 2 (HoareTy/Sound.v) and the typing context
+    along a translated command (Vc/Source.v) both grow this way, by
+    names that are fresh. *)
+
+Definition extends {A} (E E' : list (string * A)) : Prop :=
+  forall x v, assoc x E = Some v -> assoc x E' = Some v.
+
+Lemma extends_refl : forall {A} (E : list (string * A)), extends E E.
+Proof. intros A E x v H. exact H. Qed.
+
+Lemma extends_trans : forall {A} (E1 E2 E3 : list (string * A)),
+  extends E1 E2 -> extends E2 E3 -> extends E1 E3.
+Proof. intros A E1 E2 E3 H12 H23 x v H. exact (H23 x v (H12 x v H)). Qed.
+
+Lemma extends_cons : forall {A} (E : list (string * A)) x v, assoc x E = None -> extends E ((x, v) :: E).
+Proof.
+  intros A E x v Hx y w Hy. rewrite assoc_cons_neq; [exact Hy | intros ->; congruence].
+Qed.
+
+(** A name bound in [E] has the same binding in [E']. *)
+Lemma extends_assoc : forall {A} (E E' : list (string * A)) x,
+  extends E E' -> assoc x E <> None -> assoc x E' = assoc x E.
+Proof.
+  intros A E E' x H Hx. destruct (assoc x E) as [v | ] eqn:Ex; [exact (H x v Ex) | ].
+  exfalso. apply Hx. reflexivity.
+Qed.

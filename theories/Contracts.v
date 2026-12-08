@@ -38,14 +38,20 @@
     of the two algorithms at the two programs of Examples/ReadCall.v,
     at every pre- and postcondition of the main triple.  Stage 6 adds
     the agreement at a procedure with a loop whose procedure has ghost
-    parameters (Examples/ProcLoop.v); the agreement at every program
-    stays open until step 8 of the order of work.
+    parameters (Examples/ProcLoop.v).  Step 8 of the order of work adds
+    the agreement at every program (Vc/Sim.v, Vc/Source.v,
+    Vc/AgreeAll.v) and, from it and the guarantee of stage 4, the
+    guarantee of algorithm 1.
 
     Proved already: the names (stage 0), the model (decision 7), the
     evaluator (stage 1), the primitives and the index (stage 2), the
-    acceptance by the checker (stage 3), the acceptance by
+    acceptance by the checker (stage 3), the operational guarantee of
+    algorithm 2 for procedures, as a member of the model with fuel and
+    for clients (stage 4, HoareTy/Sound.v), the acceptance by
     [check_program] and the agreement at the two programs (the
     milestone), the agreement at the procedure with a loop (stage 6),
+    the agreement at every program and the guarantee of algorithm 1
+    (step 8 of the order of work),
     the acceptance of an inferred invariant (stage 7), the split of
     [t ≠ u], the table of lemmas, the lemma of demonstration 3 and the
     acceptance of its program (stage 8), the acceptance by the check of
@@ -366,6 +372,52 @@ Proof.
   unfold client_accepted, typed_client. rewrite H1. auto.
 Qed.
 
+(** *** The operational guarantee of algorithm 2 (stage 4) *)
+
+From Hoare.HoareTy Require Import Sound.
+
+(** A run of an accepted procedure under its contract. *)
+Lemma run_fun_sound : forall m Δ Sp P fd c vs gvs σ k,
+  hoare_accepted typed_prog spec_ok mods_ok prog_obligations m Δ Sp P -> In fd P ->
+  assoc (fd_name fd) Sp = Some c ->
+  vals_typed (fd_params fd) vs -> vals_typed (hc_ghost c) gvs ->
+  admissible Δ σ -> pre_holds c (fd_params fd) vs gvs σ ->
+  fun_answer_ok Δ fd c vs gvs σ (run_fun evalFuel k P σ (fd_name fd) vs).
+Proof.
+  intros m Δ Sp P fd c vs gvs σ k (HP & HS & HM & Hv) Hin Hc Hvs Hgvs Hσ Hpre.
+  apply typed_prog_ok in HP.
+  assert (Ec : hcontract_of Sp (fd_name fd) = c) by (unfold hcontract_of; rewrite Hc; reflexivity).
+  subst c.
+  destruct (fun_sound m Δ Sp P HP HS HM Hv fd vs gvs σ k Hin Hvs Hgvs Hσ Hpre) as (Ef & ρ & Eρ & H).
+  unfold run_fun. rewrite Ef, Eρ. exact H.
+Qed.
+
+Theorem hoare_fun_sound_holds : hoare_fun_sound evalFuel typed_prog spec_ok mods_ok prog_obligations.
+Proof.
+  intros m Δ Sp P fd c vs gvs σ Ha Hin Hc Hvs Hgvs Hσ Hpre k.
+  exact (run_fun_sound m Δ Sp P fd c vs gvs σ k Ha Hin Hc Hvs Hgvs Hσ Hpre).
+Qed.
+
+Theorem hoare_fun_in_STf_holds : hoare_fun_in_STf evalFuel typed_prog spec_ok mods_ok prog_obligations.
+Proof.
+  intros m Δ Sp P fd c vs gvs Ha Hin Hc Hvs Hgvs.
+  unshelve eexists.
+  - exists (fun k σ => run_opt (run_fun evalFuel k P σ (fd_name fd) vs)).
+    intros k σ v σ' [Hσ Hpre] Hrun.
+    pose proof (run_fun_sound m Δ Sp P fd c vs gvs σ k Ha Hin Hc Hvs Hgvs Hσ Hpre) as H.
+    destruct (run_fun evalFuel k P σ (fd_name fd) vs) as [v0 σ0 | | why]; cbn in Hrun; try discriminate Hrun.
+    injection Hrun as <- <-. exact H.
+  - intros k σ. reflexivity.
+Qed.
+
+Theorem hoare_client_sound_holds :
+  hoare_client_sound evalFuel typed_prog typed_client spec_ok mods_ok prog_obligations client_obligations.
+Proof.
+  intros m Δ Sp P cl σ (HP & HS & HM & Hv) (Hcl & Hcv) Hσ Hpre k.
+  apply typed_prog_ok in HP. unfold typed_client in Hcl. apply is_ok_iff in Hcl as (T & Hcl).
+  exact (client_sound m Δ Sp P HP HS HM Hv cl T σ k Hcl Hcv Hσ Hpre).
+Qed.
+
 (** *** The milestone of agreement (a slice of stages 5–6) *)
 
 From Hoare.While Require Import Number Translate.
@@ -423,6 +475,38 @@ Definition agree_proc_loop : Prop :=
 
 Theorem agree_proc_loop_holds : agree_proc_loop.
 Proof. intros φ ψ. exact (procloop_agree φ ψ). Qed.
+
+(** *** The agreement at every program and the guarantee of algorithm 1
+    (step 8 of the order of work) *)
+
+From Hoare.Vc Require Import AgreeAll.
+
+(** The simulation of Vc/Sim.v, the facts of Vc/Source.v about an
+    admissible program and the assembly of Vc/AgreeAll.v. *)
+Theorem agree_obligations_holds :
+  agree_obligations mods_ok prog_obligations client_obligations number translate vc_obligations vc_mods_ok
+    source_ok.
+Proof. exact agree_all. Qed.
+
+(** By the agreement, a program accepted by algorithm 1 is translated
+    into a program and a client accepted by algorithm 2; the guarantee
+    is then that of the client. *)
+Theorem vc_sound_holds : vc_sound evalFuel number translate vc_obligations vc_mods_ok source_ok.
+Proof.
+  intros W0 σ (Hok & Hm & Hv). cbv zeta.
+  pose proof (agree_all W0 Hok) as Ha.
+  pose proof (source_ok_parts (number W0) Hok) as (_ & _ & _ & _ & Hs).
+  assert (Ecl : cl_pre (snd (translate (number W0))) = w_pre (number W0) /\
+                cl_post (snd (translate (number W0))) = w_post (number W0)) by (split; reflexivity).
+  destruct (translate (number W0)) as [[Sp P] cl]. cbn [snd] in Ecl. destruct Ecl as [E1 E2].
+  destruct Ha as [Ha Em]. destruct Hs as (Hp & Hc & Hsp).
+  apply Ha in Hv. apply all_valid_app in Hv as [Hv1 Hv2].
+  intros Hσ Hpre k. rewrite <- E2.
+  apply (hoare_client_sound_holds MTrans (w_delta (number W0)) Sp P cl σ);
+    [ | | exact Hσ | rewrite E1; exact Hpre].
+  - split; [exact Hp | split; [exact Hsp | split; [rewrite <- Em; exact Hm | exact Hv1]]].
+  - split; [exact Hc | exact Hv2].
+Qed.
 
 (** *** The pass Known (stage 5) *)
 

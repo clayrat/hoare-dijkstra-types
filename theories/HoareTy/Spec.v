@@ -43,7 +43,9 @@
       precondition over the parameters, the ghost parameters and Δ, the
       postcondition over these, ν, and [old.x] for every [x] of Δ;
       [modifies] lists variables of Δ; every entry of the table names a
-      function of the program, once;
+      function of the program, once.  The proofs read the check of the
+      table through [spec_ok_parts] and the check of one contract
+      through [hcontract_ok_parts];
     - the syntactic check of [modifies] ([mods_ok]): a body writes only
       the variables of its [modifies] and calls only procedures whose
       [modifies] is included in it.  It gives no obligations. *)
@@ -52,8 +54,8 @@ From Stdlib Require Import String List Bool ZArith.
 Import ListNotations.
 From Liquid.Common Require Import Assoc.
 From Liquid.Logic Require Import Formula.
-From Liquid.Lang Require Import Typing(nu, distinct).
-From Liquid.Refine Require Import Env(hold).
+From Liquid.Lang Require Import Typing(nu, distinct, distinct_NoDup).
+From Liquid.Refine Require Import Env(hold, scoped).
 From Liquid.Refine Require Import Spec(contract(..), c_pre, c_post, scope_of).
 From Hoare.Lang Require Import Names Syntax Store.
 
@@ -146,10 +148,43 @@ Definition hcontract_ok (Δ : senv) (ps : list (string * ty)) (T : ty) (c : hcon
   && formula_ok [] (scope_of (post_ctx ps (hc_ghost c) T Δ)) (hc_post c)
   && forallb (fun y => has y Δ) (hc_mod c).
 
+(** What a proof reads of the check: the parts of a contract in scope.
+    The guarantee of algorithm 2 (HoareTy/Sound.v) and the agreement of
+    the two algorithms (Vc/AgreeAll.v) both read the check through this
+    lemma; neither unfolds [hcontract_ok]. *)
+Lemma hcontract_ok_parts : forall Δ ps T c, hcontract_ok Δ ps T c = true ->
+  Forall (scoped (ps ++ hc_ghost c ++ Δ)) (hc_pre c) /\
+  scoped ((nu, T) :: ps ++ hc_ghost c ++ Δ ++ old_ctx Δ) (hc_post c) /\
+  (forall y, In y (hc_mod c) -> assoc y Δ <> None).
+Proof.
+  intros Δ ps T c H. unfold hcontract_ok in H. apply andb_prop in H as [H H3]. apply andb_prop in H as [H1 H2].
+  rewrite forallb_forall in H1, H3. split; [ | split].
+  - apply Forall_forall. intros q Hq. exact (H1 q Hq).
+  - exact H2.
+  - intros y Hy. exact (has_assoc _ _ (H3 y Hy)).
+Qed.
+
 Definition spec_ok (Δ : senv) (Sp : hspec) (P : prog) : bool :=
   distinct (map fst Sp)
   && forallb (fun en => match find_fun (fst en) P with Some _ => true | None => false end) Sp
   && forallb (fun fd => hcontract_ok Δ (fd_params fd) (fd_ret fd) (hcontract_of Sp (fd_name fd))) P.
+
+(** What a proof reads of the check of the table: the names of its
+    entries are distinct, every entry names a function of the program,
+    and the contract of every function passes [hcontract_ok].
+    HoareTy/Sound.v and Vc/AgreeAll.v both read the check through this
+    lemma; neither unfolds [spec_ok]. *)
+Lemma spec_ok_parts : forall Δ Sp P, spec_ok Δ Sp P = true ->
+  NoDup (map fst Sp) /\
+  (forall f c, In (f, c) Sp -> exists fd, find_fun f P = Some fd) /\
+  (forall fd, In fd P -> hcontract_ok Δ (fd_params fd) (fd_ret fd) (hcontract_of Sp (fd_name fd)) = true).
+Proof.
+  intros Δ Sp P H. unfold spec_ok in H. apply andb_prop in H as [H H3]. apply andb_prop in H as [H1 H2].
+  rewrite forallb_forall in H2, H3. split; [exact (distinct_NoDup _ H1) | split].
+  - intros f c Hin. pose proof (H2 (f, c) Hin) as E. cbn [fst] in E.
+    destruct (find_fun f P) as [fd | ]; [exists fd; reflexivity | discriminate E].
+  - exact H3.
+Qed.
 
 (** ** [modifies] *)
 

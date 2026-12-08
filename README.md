@@ -23,7 +23,8 @@ translation between them:
    procedure `loop.j` whose contract is `{I ∧ R} _ {I ∧ ¬b}` with the
    modifies of its body and the ghost parameters `gh.y` for the values on
    entry to the enclosing procedure. The two algorithms are proved to give
-   equivalent sets of obligations on the examples of the lecture.
+   equivalent sets of obligations on every admissible program, so
+   algorithm 1 inherits the operational guarantee of algorithm 2.
 
 Around them: the numbering pass that names the reads, results and loops
 once for both algorithms; the inference of loop invariants by the
@@ -61,8 +62,10 @@ zarith for the extraction and the native reference; z3 or cvc5 for
 
 ## Status
 
-Level 1 of the implementation plan is reached: every stage but the
-general theorems of stages 4 and 6.
+Level 2 of the implementation plan is reached: the operational guarantee
+of algorithm 2 (stage 4), the agreement of the two algorithms at every
+program and, from the two, the guarantee of algorithm 1 (stage 6) are
+proved.
 
 | Component | Status |
 |---|---|
@@ -70,9 +73,9 @@ general theorems of stages 4 and 6.
 | ANF with a state, its checker and evaluator, the embedding of lecture 9 (stage 1) | done; typed programs are stuck only by bounds and empty arrays, more fuel keeps a value, admissible states stay admissible |
 | Hoare contracts, the primitives, `gen` and its index (stage 2) | done; the contracts of the primitives agree with their semantics, `gen` is the unfolding of the index |
 | algorithm 2: checking programs and clients (stage 3) | done; what a sound oracle accepts is accepted in the sense of the contracts |
-| the operational guarantee of algorithm 2 (stage 4) | stated, open |
+| the operational guarantee of algorithm 2 (stage 4) | done; an accepted procedure keeps its contract at every value of its ghost parameters and is never stuck, and so does a client |
 | algorithm 1 on all commands, the pass Known (stage 5) | done; the conditional lemma of Known stated, open |
-| the translation, loops with ghost parameters, the agreement (stage 6) | done on the examples: the read, the call, a procedure with a loop and ghost parameters; the general theorem open |
+| the translation, loops with ghost parameters, the agreement (stage 6) | done; the two algorithms agree at every admissible program, and a program accepted by algorithm 1, run through its translation, is never stuck: it times out or returns in an admissible state satisfying the postcondition |
 | the inference of loop invariants (stage 7) | done; an inferred program differs in its invariants only and is accepted by algorithm 1 |
 | the oracles over an oracle (stage 8) | done; both proved sound; the lemma of demonstration 3 proved by `lia` |
 | the heap variant (stage 9) | done; demonstration 2 accepted with `a ≠ b` and stuck without it; the guarantee against its evaluator stated, open |
@@ -82,7 +85,7 @@ general theorems of stages 4 and 6.
 
 [theories/Contracts.v](theories/Contracts.v) states every guarantee as a
 `Prop`; a contract followed by `…_holds` is proved, one without is open.
-`make assumptions` checks that the 24 proved contracts are closed under the
+`make assumptions` checks that the 29 proved contracts are closed under the
 global context.
 
 - **Names.** A name splits uniquely at its last dot; the generated forms
@@ -99,6 +102,16 @@ global context.
   among them, agree with their semantics; `gen` is the flattening of the
   computed index; what `check_prog` and `check_client` accept with a sound
   oracle is typed, within its `modifies`, and has valid obligations.
+- **The operational guarantee of algorithm 2.** A procedure of an accepted
+  program, run on typed arguments from an admissible state, for any typed
+  values of its ghost parameters under which the precondition holds, times
+  out or returns with an admissible state, the postcondition and the
+  variables outside `modifies` unchanged; it is never stuck
+  (`hoare_fun_sound`). For fixed arguments and ghost values the run is a
+  member of the model with fuel (`hoare_fun_in_STf`). An accepted client
+  run from an admissible state of its precondition times out or ends in
+  an admissible state of its postcondition (`hoare_client_sound`). The
+  proof is one induction on fuel ([theories/HoareTy/Sound.v](theories/HoareTy/Sound.v)).
 - **Algorithm 1.** What `check_program` accepts with a sound oracle is
   admissible (`source_ok`: the procedures of the table have distinct
   plain names, every `call` names one of them, every invariant mentions
@@ -106,11 +119,50 @@ global context.
   the translation is typed, its contracts are scoped — the one
   predicate the checker and the statements about a source program
   share), passed the check of `modifies`, and its obligations are
-  valid. The two algorithms give equivalent sets of obligations — every
-  obligation of one valid exactly when every one of the other is — on the
-  read `x := a[0]; y := x − x`, on `call p` with the body `pop a`, and on
-  a procedure with a loop over `old.a` and `old.x` (ghost parameters), for
-  every pre- and postcondition of the main triple.
+  valid.
+- **The agreement of the two algorithms.** For every numbered admissible
+  program the obligations of algorithm 1 are all valid exactly when those
+  of algorithm 2 on its translation are, and the two syntactic checks of
+  `modifies` give the same answer (`agree_obligations`). Both lists are
+  the flattening of a nested formula, `wp` of a command and the index of
+  its translation, and the obligations of a formula are all valid exactly
+  when it holds in every valuation with non-negative array lengths that
+  satisfies its hypotheses
+  ([theories/Logic/Wsem.v](theories/Logic/Wsem.v)). So the proof compares
+  two statements, each over all such valuations of its side: the index
+  holds in every valuation ρ of algorithm 2 with non-negative array
+  lengths that satisfies the hypotheses exactly when `wp` holds in every
+  valuation of algorithm 1 read off such a ρ and its current names μ,
+  the one that gives every state variable the value of its current
+  name. A simulation by induction on the command carries this
+  equivalence through reads, writes, calls and loops
+  ([theories/Vc/Sim.v](theories/Vc/Sim.v)). It is not an equivalence
+  valuation by valuation: where algorithm 1 substitutes a term,
+  algorithm 2 has a hypothesis that names it. For `x := 1 + 2` against
+  `x = 0` the formula of algorithm 1 is the goal `1 + 2 = 0`, false in
+  every valuation. The formula of algorithm 2 has, beside the trivial
+  precondition of `+`, a node `WAll "tmp.0"` over the implication
+  `tmp.0 = 1 + 2 ⇒ tmp.0 = 0`. In a fixed valuation `wsem` passes the
+  node `WAll` and checks the implication at the value the valuation
+  gives `tmp.0`: in the zero valuation it is true, in a valuation with
+  `tmp.0 = 3` it is false. Neither list of obligations is valid, as the
+  theorem asks (`agree_not_pointwise`). What the simulation asks of a
+  program — the types of its variables, the forms of the names it binds,
+  the scopes of the invariants and of the facts of Known, a stable
+  context that mentions no variable its loop modifies — follows from
+  `source_ok` ([theories/Vc/Source.v](theories/Vc/Source.v));
+  [theories/Vc/AgreeAll.v](theories/Vc/AgreeAll.v) matches the two lists
+  triple by triple. The agreement on the read `x := a[0]; y := x − x`, on
+  `call p` with the body `pop a` and on a procedure with a loop over
+  `old.a` and `old.x` (ghost parameters), proved before it directly, stays
+  as three instances.
+- **The guarantee of algorithm 1.** A program accepted by algorithm 1,
+  run through its translation from an admissible state of its
+  precondition, times out or ends in an admissible state of its
+  postcondition; it is never stuck (`vc_sound`). By the agreement its
+  translation is accepted by algorithm 2, and the guarantee is that of
+  the client. Commands have no evaluator of their own: the run is that
+  of the translation.
 - **Inference.** An inferred program is the given one with other
   invariants and is accepted by algorithm 1.
 - **The oracles over an oracle.** The split of `t ≠ u` is exact: the parts
@@ -129,14 +181,6 @@ global context.
 
 [theories/Contracts.v](theories/Contracts.v) states them precisely:
 
-- the operational guarantee of algorithm 2, for procedures at every value
-  of their ghost parameters and in the form of clients
-  (`hoare_fun_sound`, `hoare_client_sound`, stage 4), and the run of an
-  accepted procedure as a member of the model with fuel
-  (`hoare_fun_in_STf`);
-- the agreement of the two algorithms at every program without a heap,
-  and from it the guarantee of algorithm 1 (`agree_obligations`,
-  `vc_sound`, stage 6);
 - the conditional lemma of Known (`known_conditional`);
 - the guarantee of the heap variant against its own evaluator
   (`heap_sound`).
@@ -226,13 +270,14 @@ guarantees.
 | `Model/MonoHTT.v`, `Model/ReadWrite.v` | Хоаров тип над монолитным состоянием |
 | `Lang/Names.v`, `Lang/Syntax.v`, `Lang/Store.v`, `Lang/Typing.v`, `Lang/Eval.v`, `Lang/EvalFacts.v` | Язык и соглашения |
 | `Lang/Embed.v` | Язык и соглашения: ANF лекции 9 внутри языка лекции 10 |
-| `Logic/Valid.v`, `Logic/Wpf.v` | — (shared by both algorithms and the heap variant: the validity of a list of obligations, the operations on `wpf`) |
+| `Logic/Valid.v`, `Logic/Wpf.v`, `Logic/Wsem.v` | — (shared by both algorithms and the heap variant: the validity of a list of obligations, the operations on `wpf`; the meaning of `wpf` in one valuation, for the agreement) |
 | `HoareTy/Spec.v`, `HoareTy/Gen.v`, `HoareTy/Index.v`, `HoareTy/Check.v`, `HoareTy/Env.v` | Ход изложения, §6: тройка как тип; алгоритм 2 |
+| `HoareTy/Sound.v` | Ход изложения, §6: операционная гарантия алгоритма 2 |
 | `While/Syntax.v`, `While/Mod.v`, `While/Number.v` | Язык и соглашения: команды WHILE |
 | `While/Known.v` | Ход изложения, §3: циклы, правило постоянства |
 | `While/Translate.v` | Язык и соглашения: перевод ⟦c⟧ |
 | `Vc/Term.v`, `Vc/Wp.v`, `Vc/Check.v` | Ход изложения, §2–3: wp над состоянием, циклы; алгоритм 1 |
-| `Vc/AgreeSpec.v`, `Vc/Agree.v` | Два основных алгоритма: согласованность |
+| `Vc/AgreeSpec.v`, `Vc/Agree.v`, `Vc/Sim.v`, `Vc/Source.v`, `Vc/AgreeAll.v` | Два основных алгоритма: согласованность |
 | `Infer/LoopTemplate.v`, `Infer/Infer.v` | Ход изложения, §3: вывод инварианта; демонстрация 1 |
 | `Oracle/Neq.v` | Ход изложения, §4; демонстрация 2 |
 | `Oracle/Lemmas.v` | Сопровождающий артефакт: демонстрация 3, упражнение 4 |

@@ -1,0 +1,146 @@
+(** * The meaning of the formulas of wp
+
+    [flatten] of lecture 9 turns a nested formula [wpf] into flat
+    obligations; [wsem] reads the same formula in one valuation: a goal
+    holds, a conjunction is a conjunction, [p ⇒ w] an implication, and a
+    node [WAll x] is passed, as [flatten] passes it.  In one valuation
+    [WAll x] is not a quantifier: the formula under it is read at the
+    value the valuation gives [x].  The names of an obligation are
+    quantified at the top, by its validity.
+
+    - [flatten_sem]: the obligations of [flatten H w] are all valid
+      exactly when [w] holds in every valuation with non-negative lengths
+      that satisfies [H].  Both algorithms are [flatten] of a formula
+      ([wp] of Vc/Wp.v; the index of a body, [gen_flatten] of
+      HoareTy/Index.v), so their agreement (Vc/Sim.v) compares two
+      formulas, each over all such valuations of its side, not two
+      lists of obligations; in one valuation the two formulas may
+      differ;
+    - [veq]: two valuations equal at every name; without extensionality
+      it stands for their equality, and [holds] and [wsem] respect it;
+    - [wsem] under the operations of Logic/Wpf.v: a substitution is a
+      change of the valuation ([wsem_wsubst], by [holds_subst] of
+      lecture 9), the binders [walls] change nothing.
+
+    The module depends on lecture 9 only. *)
+
+From Stdlib Require Import String List Bool ZArith.
+Import ListNotations.
+From Liquid.Common Require Import Assoc.
+From Liquid.Logic Require Import Formula Subst Obligation.
+From Liquid.Refine Require Import Spec(extend).
+From Liquid.Refine Require Import Wp(wpf(..), flatten).
+From Hoare.Logic Require Import Valid Wpf.
+
+Local Open Scope list_scope.
+
+Fixpoint wsem (ki : kinterp) (ρ : valuation) (w : wpf) : Prop :=
+  match w with
+  | WGoal _ g => holds ki ρ g
+  | WAnd w1 w2 => wsem ki ρ w1 /\ wsem ki ρ w2
+  | WImp h w' => holds ki ρ h -> wsem ki ρ w'
+  | WAll _ w' => wsem ki ρ w'
+  end.
+
+(** [w] holds in every valuation with non-negative array lengths that
+    satisfies the hypotheses [H]. *)
+Definition wvalid (H : list formula) (w : wpf) : Prop :=
+  forall ki ρ, lens_nonneg ρ -> Forall (holds ki ρ) H -> wsem ki ρ w.
+
+(** ** Hypotheses *)
+
+Lemma extend_holds : forall ki ρ H h,
+  Forall (holds ki ρ) (extend H h) <-> Forall (holds ki ρ) H /\ holds ki ρ h.
+Proof.
+  intros ki ρ H h. unfold extend. destruct (is_ftrue h) eqn:E.
+  - split; [intros A; split; [exact A | exact (is_ftrue_holds ki ρ h E)] | tauto].
+  - rewrite Forall_app. split; intros [A B]; (split; [exact A | ]).
+    + now inversion B.
+    + constructor; [exact B | constructor].
+Qed.
+
+Lemma fold_extend_holds : forall ki ρ φ H,
+  Forall (holds ki ρ) (fold_left extend φ H) <-> Forall (holds ki ρ) H /\ Forall (holds ki ρ) φ.
+Proof.
+  intros ki ρ φ. induction φ as [|p φ IH]; intros H; cbn [fold_left].
+  - split; [intros A; split; [exact A | constructor] | tauto].
+  - rewrite IH, extend_holds, Forall_cons_iff. tauto.
+Qed.
+
+(** ** The obligations of a formula *)
+
+Theorem flatten_sem : forall w H, all_valid (flatten H w) <-> wvalid H w.
+Proof.
+  induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; intros H; cbn [flatten].
+  - rewrite all_valid_emit. reflexivity.
+  - rewrite all_valid_app, IH1, IH2. unfold wvalid. cbn [wsem]. split.
+    + intros [A B] ki ρ Hl Hh. split; auto.
+    + intros A. split; intros ki ρ Hl Hh; apply (A ki ρ Hl Hh).
+  - rewrite IH. unfold wvalid. cbn [wsem]. split; intros A ki ρ Hl Hh.
+    + intros Hh'. apply A; [exact Hl | ]. apply extend_holds. auto.
+    + apply extend_holds in Hh as [Hh Hh']. exact (A ki ρ Hl Hh Hh').
+  - apply IH.
+Qed.
+
+(** ** Valuations equal at every name *)
+
+Definition veq (ρ1 ρ2 : valuation) : Prop :=
+  (forall x, vint ρ1 x = vint ρ2 x) /\ (forall x, vbool ρ1 x = vbool ρ2 x) /\
+  (forall x, vlen ρ1 x = vlen ρ2 x).
+
+Lemma veq_refl : forall ρ, veq ρ ρ.
+Proof. intros ρ. repeat split. Qed.
+
+Lemma veq_sym : forall ρ1 ρ2, veq ρ1 ρ2 -> veq ρ2 ρ1.
+Proof. intros ρ1 ρ2 (A & B & C). repeat split; intros x; symmetry; auto. Qed.
+
+Lemma veq_trans : forall ρ1 ρ2 ρ3, veq ρ1 ρ2 -> veq ρ2 ρ3 -> veq ρ1 ρ3.
+Proof.
+  intros ρ1 ρ2 ρ3 (A & B & C) (A' & B' & C').
+  repeat split; intros x; [rewrite A | rewrite B | rewrite C]; auto.
+Qed.
+
+Lemma veq_nonneg : forall ρ1 ρ2, veq ρ1 ρ2 -> lens_nonneg ρ1 -> lens_nonneg ρ2.
+Proof. intros ρ1 ρ2 (_ & _ & C) H a. rewrite <- C. apply H. Qed.
+
+Lemma teval_veq : forall ρ1 ρ2 t, veq ρ1 ρ2 -> teval ρ1 t = teval ρ2 t.
+Proof. intros ρ1 ρ2 t (A & _ & C). apply teval_agree; intros; auto. Qed.
+
+Lemma holds_veq : forall ki ρ1 ρ2 p, veq ρ1 ρ2 -> holds ki ρ1 p <-> holds ki ρ2 p.
+Proof. intros ki ρ1 ρ2 p (A & B & C). apply holds_agree. repeat split; intros; auto. Qed.
+
+Lemma wsem_veq : forall ki ρ1 ρ2 w, veq ρ1 ρ2 -> wsem ki ρ1 w <-> wsem ki ρ2 w.
+Proof.
+  intros ki ρ1 ρ2 w E. induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; cbn [wsem].
+  - exact (holds_veq ki ρ1 ρ2 g E).
+  - now rewrite IH1, IH2.
+  - now rewrite IH, (holds_veq ki ρ1 ρ2 h E).
+  - exact IH.
+Qed.
+
+Lemma subst_val_veq : forall s ρ1 ρ2, veq ρ1 ρ2 -> veq (subst_val s ρ1) (subst_val s ρ2).
+Proof.
+  intros s ρ1 ρ2 E. pose proof E as (A & B & C). repeat split; intros x; cbn.
+  - destruct (assoc x (s_int s)); [apply teval_veq, E | apply A].
+  - destruct (assoc x (s_bool s)) as [[y | c] | ]; cbn; auto.
+  - apply C.
+Qed.
+
+(** ** The operations of Logic/Wpf.v *)
+
+(** A map of the formulas that is a change of the valuation. *)
+Lemma wsem_wmap : forall ki f ρ ρ' w,
+  (forall p, holds ki ρ (f p) <-> holds ki ρ' p) -> wsem ki ρ (wmap f w) <-> wsem ki ρ' w.
+Proof.
+  intros ki f ρ ρ' w Hf. induction w as [l g | w1 IH1 w2 IH2 | h w IH | x w IH]; cbn [wmap wsem].
+  - apply Hf.
+  - now rewrite IH1, IH2.
+  - now rewrite IH, Hf.
+  - exact IH.
+Qed.
+
+Lemma wsem_wsubst : forall ki s ρ w, wsem ki ρ (wsubst s w) <-> wsem ki (subst_val s ρ) w.
+Proof. intros ki s ρ w. apply wsem_wmap. intros p. apply holds_subst. Qed.
+
+Lemma wsem_walls : forall ki ρ xs w, wsem ki ρ (walls xs w) <-> wsem ki ρ w.
+Proof. intros ki ρ xs w. induction xs as [|x xs IH]; cbn [walls wsem]; [reflexivity | exact IH]. Qed.

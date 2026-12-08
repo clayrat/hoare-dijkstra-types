@@ -9,6 +9,7 @@ theories/Model/ReadWrite.v
 # operations on the formulas of wp.
 theories/Logic/Valid.v
 theories/Logic/Wpf.v
+theories/Logic/Wsem.v
 
 # Names, the language of algorithm 2, states and answers, its checker
 # and evaluator.
@@ -26,6 +27,7 @@ theories/HoareTy/Gen.v
 theories/HoareTy/Index.v
 theories/HoareTy/Env.v
 theories/HoareTy/Check.v
+theories/HoareTy/Sound.v
 
 # Algorithm 1: WHILE commands, the numbering pass and the translation;
 # wp and its checks; the agreement of the two algorithms.
@@ -39,6 +41,9 @@ theories/Vc/Wp.v
 theories/Vc/Check.v
 theories/Vc/AgreeSpec.v
 theories/Vc/Agree.v
+theories/Vc/Sim.v
+theories/Vc/Source.v
+theories/Vc/AgreeAll.v
 
 # Inference of loop invariants by the weakening of lecture 9.
 theories/Infer/LoopTemplate.v

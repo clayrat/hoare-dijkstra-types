@@ -11,13 +11,14 @@
     agree.  The milestone proves it for the two examples of
     Examples/ReadCall.v, stage 6 for a procedure with a loop and ghost
     parameters in Examples/ProcLoop.v, each at every pre- and
-    postcondition of the main triple; the theorem for every program
-    comes after the extraction (plan, order of work, step 8).
+    postcondition of the main triple; the theorem for every program is
+    [agree_all] of Vc/AgreeAll.v (plan, order of work, step 8), by the
+    simulation of Vc/Sim.v, not by these tools.
 
     The tools:
 
-    - [all_valid] of Logic/Valid.v, through [++], [::] and [emit]: an
-      obligation that [emit] drops has the goal [true] and is valid;
+    - [all_valid] of Logic/Valid.v with its lemmas for [++], [::] and
+      [emit];
     - [valid_transfer]: one obligation is valid when another is, if every
       valuation of the hypotheses of the second gives one of the first
       whose goal carries over.  The valuations of the two algorithms
@@ -48,33 +49,6 @@ From Hoare.Vc Require Import Check AgreeSpec.
 
 Local Open Scope Z_scope.
 Local Open Scope list_scope.
-
-(** ** Lists of obligations *)
-
-Lemma all_valid_nil : all_valid [] <-> True.
-Proof. split; [auto | intros _ ob []]. Qed.
-
-Lemma all_valid_cons : forall ob obs, all_valid (ob :: obs) <-> valid ob /\ all_valid obs.
-Proof.
-  intros ob obs. unfold all_valid. split.
-  - intros H. split; [apply H; now left | intros ob' Hin; apply H; now right].
-  - intros [H1 H2] ob' [<- | Hin]; auto.
-Qed.
-
-Lemma all_valid_app : forall obs1 obs2, all_valid (obs1 ++ obs2) <-> all_valid obs1 /\ all_valid obs2.
-Proof.
-  intros obs1 obs2. unfold all_valid. split.
-  - intros H. split; intros ob Hin; apply H, in_or_app; auto.
-  - intros [H1 H2] ob Hin. apply in_app_or in Hin as [Hin | Hin]; auto.
-Qed.
-
-Lemma all_valid_emit : forall l H g, all_valid (emit l H g) <-> valid (mkOb l H g).
-Proof.
-  intros l H g. unfold emit. destruct (is_ftrue g) eqn:E.
-  - split; [intros _ | intros _; apply all_valid_nil; exact I].
-    intros ki ρ _ _. exact (is_ftrue_holds ki ρ g E).
-  - rewrite all_valid_cons, all_valid_nil. tauto.
-Qed.
 
 (** ** One obligation from another *)
 

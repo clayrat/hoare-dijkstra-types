@@ -2,8 +2,8 @@
 
     One definition of [agree_at], the agreement at one program, shared
     by the contracts and the proofs: Contracts.v states
-    [agree_obligations] and the agreement at the examples with it,
-    Vc/Agree.v and the examples prove it with it.  The premise and the
+    [agree_obligations] and the agreement at the examples with it; the
+    examples and Vc/AgreeAll.v prove it with it.  The premise and the
     two sides are written here only; the two sides are lists compared by
     [all_valid] of Logic/Valid.v.
 
