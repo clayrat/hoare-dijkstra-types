@@ -477,11 +477,10 @@ Section Sim.
   Qed.
 
   (** The ghost argument of a loop for [gh.y] is the entry value of [y]. *)
-  Lemma gimg_oimg : forall y a, var_name y = true -> oimg m y = Some a -> gimg (inloop m) y = a.
+  Lemma gimg_oimg : forall y a, oimg m y = Some a -> gimg (inloop m) y = a.
   Proof.
-    intros y a Hv H. unfold gimg, ghost_atom. destruct m; cbn [oimg inloop] in *; [discriminate H | | ].
-    - rewrite (classify_old y Hv). now injection H.
-    - rewrite (classify_gh y Hv). now injection H.
+    intros y a H. unfold gimg, ghost_atom.
+    destruct m; cbn [oimg inloop] in *; [discriminate H | | ]; injection H as <-; reflexivity.
   Qed.
 
   Lemma ghosts_view : forall c ρ s y U a, assoc y (ghost_vars Δ Rs c) = Some U -> oimg m y = Some a ->
@@ -491,7 +490,7 @@ Section Sim.
     end.
   Proof.
     intros c ρ s y U a Hy Ha. pose proof (gv_delta c y U Hy) as Hd.
-    destruct (delta_var Δ HΔ y U Hd) as [_ Hv]. pose proof (gimg_oimg y a Hv Ha) as Eg.
+    pose proof (gimg_oimg y a Ha) as Eg.
     destruct (delta_ty Δ HΔ y U Hd) as [-> | ->].
     - rewrite (layer_int _ gh_name (gimg (inloop m)) s ρ y gh_name_inj Hy), Eg. reflexivity.
     - assert (Ew : exists w, a = AVar w).
@@ -593,7 +592,7 @@ Section Sim.
   Lemma loop_pre_view : forall r lp b inv body μ ρ gs,
     arrs μ -> Forall (scoped (ictx m Δ)) (inv :: known_R Rs lp) ->
     gs = ghost_args (inloop m) (ghost_vars Δ Rs (CWhile r lp b inv body)) ->
-    holds ki ρ (call_pre Δ μ (loop_contract procs Δ Rs (CWhile r lp b inv body)) [] [] gs)
+    holds ki ρ (call_pre Δ μ (loop_contract procs Δ Rs r lp b inv body) [] [] gs)
     <-> holds ki (view μ ρ) (fconj (inv :: known_R Rs lp)).
   Proof.
     intros r lp b inv body μ ρ gs Harr Hsc ->.
@@ -610,7 +609,7 @@ Section Sim.
   Lemma loop_post_view : forall r lp b inv body μ0 μ ρ x gs,
     arrs μ -> wcond_ok b -> Forall (scoped (ictx m Δ)) (inv :: known_R Rs lp) ->
     gs = ghost_args (inloop m) (ghost_vars Δ Rs (CWhile r lp b inv body)) ->
-    holds ki ρ (call_post Δ μ0 μ (loop_contract procs Δ Rs (CWhile r lp b inv body)) [] TyUnit [] gs x)
+    holds ki ρ (call_post Δ μ0 μ (loop_contract procs Δ Rs r lp b inv body) [] TyUnit [] gs x)
     <-> holds ki (view μ ρ) (fand inv (FNot (wcond_formula b))).
   Proof.
     intros r lp b inv body μ0 μ ρ x gs Harr Hb Hsc ->.
@@ -629,7 +628,7 @@ Section Sim.
   (** The same postcondition at the end of the body of the loop. *)
   Lemma loop_ret_view : forall r lp b inv body μ ρ,
     m = VLoop -> arrs μ -> wcond_ok b -> Forall (scoped (ictx m Δ)) (inv :: known_R Rs lp) ->
-    holds ki ρ (ret_goal Δ μ TyUnit AUnit (hc_post (loop_contract procs Δ Rs (CWhile r lp b inv body))))
+    holds ki ρ (ret_goal Δ μ TyUnit AUnit (hc_post (loop_contract procs Δ Rs r lp b inv body)))
     <-> holds ki (view μ ρ) (fand inv (FNot (wcond_formula b))).
   Proof.
     intros r lp b inv body μ ρ Hm Harr Hb Hsc.
@@ -655,7 +654,7 @@ Section Sim.
   Proof.
     intros n μ Θ Γ r lp b inv body e ψ k1 HI Hr Hb (((fd & Hfd & Hps & Hret) & Hc) & Hsc) Hk.
     cbn [windex]. rewrite Hfd. cbv beta iota. rewrite Hc, Hps, Hret.
-    replace (hc_mod (loop_contract procs Δ Rs (CWhile r lp b inv body))) with (wmods procs body) by reflexivity.
+    replace (hc_mod (loop_contract procs Δ Rs r lp b inv body)) with (wmods procs body) by reflexivity.
     apply (sim_call Θ μ (cur_call μ r (wmods procs body))
              (fun ρ => holds ki (view μ ρ)
                          (fsubst (copy_subst Δ r (wmods procs body)) (fand inv (FNot (wcond_formula b)))))).
@@ -677,12 +676,12 @@ Section Sim.
     m = VLoop -> Inv n μ Θ -> copy_base r = true -> wcond_ok b -> loop_fact (CWhile r lp b inv body) ->
     gs = ghost_args (inloop m) (ghost_vars Δ Rs (CWhile r lp b inv body)) ->
     (forall ρ, Θ ρ -> Forall (holds ki (view μ ρ)) (known_R Rs lp)) ->
-    sim Θ μ (wi Γ μ (ECall r lp [] gs (ERet AUnit)) (hc_post (loop_contract procs Δ Rs (CWhile r lp b inv body))))
+    sim Θ μ (wi Γ μ (ECall r lp [] gs (ERet AUnit)) (hc_post (loop_contract procs Δ Rs r lp b inv body)))
             (WGoal l inv).
   Proof.
     intros n μ Θ Γ r lp b inv body gs l Hm HI Hr Hb (((fd & Hfd & Hps & Hret) & Hc) & Hsc) Hgs HR.
     cbn [windex]. rewrite Hfd. cbv beta iota. rewrite Hc, Hps, Hret.
-    replace (hc_mod (loop_contract procs Δ Rs (CWhile r lp b inv body))) with (wmods procs body) by reflexivity.
+    replace (hc_mod (loop_contract procs Δ Rs r lp b inv body)) with (wmods procs body) by reflexivity.
     pose proof (inv_arr n μ Θ HI) as Harr.
     pose proof (inv_arr n _ _ (inv_call n μ Θ r (wmods procs body) HI Hr)) as Harr'.
     unfold sim, vall, aall. cbn [wsem]. split.
@@ -840,8 +839,8 @@ Section Sim.
     (forall p y, In p (known_R Rs lp) -> In y (wmod procs body) -> ~ In y (fnames p)) ->
     Inv 0 [] Θ ->
     (forall ρ, Θ ρ -> Forall (holds ki (view [] ρ)) (known_R Rs lp)) ->
-    sim Θ [] (wi [] [] (loop_body Δ Rs (CWhile r lp b inv body))
-                (hc_post (loop_contract procs Δ Rs (CWhile r lp b inv body))))
+    sim Θ [] (wi [] [] (loop_body Δ Rs r lp b inv body)
+                (hc_post (loop_contract procs Δ Rs r lp b inv body)))
       (WAnd (WImp (wcond_formula b) (wp procs Δ Rs true scope body (WGoal l1 inv)))
             (WImp (FNot (wcond_formula b)) (WGoal l2 (fand inv (FNot (wcond_formula b)))))).
   Proof.
@@ -855,7 +854,7 @@ Section Sim.
     - apply (tr_sim true Etrue body Hbody n1 _ _ Γ1 [] _ _ (inv_view n1 [] Θ1 _ HI1)).
       intros n2 Γ2 μ2 Θ2 HI2 Hs2 Hf2. cbv beta.
       apply (sim_loop_tail n2 μ2 Θ2 Γ2 r lp b inv body _ l1 Hm HI2 Hr Hb Hf).
-      + rewrite ghost_args_self, Hm. reflexivity.
+      + rewrite Hm. reflexivity.
       + intros ρ Hρ. pose proof (HR ρ (Hs1 ρ (proj1 (Hs2 ρ Hρ)))) as HR0.
         apply Forall_forall. intros p Hp. rewrite Forall_forall in HR0. specialize (HR0 p Hp).
         apply (holds_names ki (view μ2 ρ) (view [] ρ) p); [ | exact HR0].
@@ -989,9 +988,9 @@ Section Triples.
     copy_base r = true -> wcond_ok Δ b ->
     loop_fact Δ VLoop P Sp procs Rs (CWhile r lp b inv body) -> wcmd_ok Δ VLoop P Sp procs Rs body ->
     (forall p y, In p (known_R Rs lp) -> In y (wmod procs body) -> ~ In y (fnames p)) ->
-    wvalid (hc_pre (loop_contract procs Δ Rs (CWhile r lp b inv body)))
-      (windex P Sp Δ lp [] [] (loop_body Δ Rs (CWhile r lp b inv body))
-         (hc_post (loop_contract procs Δ Rs (CWhile r lp b inv body))))
+    wvalid (hc_pre (loop_contract procs Δ Rs r lp b inv body))
+      (windex P Sp Δ lp [] [] (loop_body Δ Rs r lp b inv body)
+         (hc_post (loop_contract procs Δ Rs r lp b inv body)))
     <-> wvalid (inv :: known_R Rs lp ++ [wcond_formula b])
           (wp procs Δ Rs true lp body (WGoal (LResult lp) inv)).
   Proof.
@@ -1003,15 +1002,15 @@ Section Triples.
     assert (Hsim : forall ki β,
               sim ki β Δ VLoop
                 (fun ρ => lens_nonneg ρ /\ Forall (holds ki (view β Δ VLoop [] ρ)) (inv :: known_R Rs lp)) []
-                (windex P Sp Δ lp [] [] (loop_body Δ Rs c) (hc_post (loop_contract procs Δ Rs c))) w1).
+                (windex P Sp Δ lp [] [] (loop_body Δ Rs r lp b inv body) (hc_post (loop_contract procs Δ Rs r lp b inv body))) w1).
     { intros ki β.
       apply (loop_body_sim ki β Δ HΔ VLoop P Sp procs Rs lp r lp b inv body _ (LResult lp) (LResult lp)
                eq_refl Hr Hb Hf Hbody HK2 (inv_start ki β Δ HΔ VLoop (inv :: known_R Rs lp))).
       intros ρ [_ Hh]. exact (Forall_inv_tail Hh). }
     assert (Hhyp : forall ki β ρ,
-              Forall (holds ki ρ) (hc_pre (loop_contract procs Δ Rs c))
+              Forall (holds ki ρ) (hc_pre (loop_contract procs Δ Rs r lp b inv body))
               <-> Forall (holds ki (view β Δ VLoop [] ρ)) (inv :: known_R Rs lp)).
-    { intros ki β ρ. unfold c. cbn [loop_contract hc_pre]. rewrite Forall_map. apply Forall_iff.
+    { intros ki β ρ. cbn [loop_contract hc_pre]. rewrite Forall_map. apply Forall_iff.
       intros p Hp. cbv beta.
       apply (loop_hyp_view ki β Δ HΔ VLoop Rs (CWhile r lp b inv body) ρ p eq_refl).
       - exact (proj1 (Forall_forall _ _) Hsc p Hp).

@@ -5,10 +5,14 @@ open Native_std
 
 (* ---- the language with a state (Lang/Syntax.v) ---- *)
 
+(* A ghost argument: [old.y] of the calling procedure, or [gh.y], a
+   ghost parameter of the calling procedure of a loop. *)
+type garg = GOld of string | GGh of string
+
 type expr =
   | ERet of atom
   | EPrim of string * prim * atom list * expr
-  | ECall of string * string * atom list * string list * expr  (* let x = f(args; ghosts) in e *)
+  | ECall of string * string * atom list * garg list * expr  (* let x = f(args; ghosts) in e *)
   | ERead of string * string * expr
   | EWrite of string * atom * expr
   | EIf of cond * expr * expr
@@ -96,8 +100,9 @@ let ghosts_of sp f = (hcontract_of sp f).hc_ghost
 
 (* The type of a ghost argument: [old.y] of the enclosing procedure, or
    a ghost parameter [gh.y] of the caller. *)
-let ghost_arg_ty (delta : senv) inproc gh g =
-  match classify g with KOld y -> if inproc then assoc y delta else None | KGh _ -> assoc g gh | _ -> None
+let ghost_arg_ty (delta : senv) inproc gh = function
+  | GOld y -> if inproc then assoc y delta else None
+  | GGh y -> assoc (gh_name y) gh
 
 let rec ghost_args_ok delta inproc gh gs hs =
   match gs, hs with
@@ -219,7 +224,7 @@ let cond_formula = function
 let rec bind_state (delta : senv) name img s =
   match delta with [] -> s | (y, t) :: delta' -> bind_atom (name y) t (img y) (bind_state delta' name img s)
 
-let ghost_atom g = match classify g with KOld y -> AVar y | _ -> AVar g
+let ghost_atom = function GOld y -> AVar y | GGh y -> AVar (gh_name y)
 
 let rec bind_ghosts gh gs s =
   match gh, gs with

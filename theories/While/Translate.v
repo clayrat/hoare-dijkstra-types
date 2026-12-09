@@ -96,9 +96,10 @@ Definition old_to_gh (gv : senv) : subst :=
     | _ => add_int (old_name (fst p)) (TVar (gh_name (fst p))) s
     end) subst_empty gv.
 
-(** The ghost arguments of a call of a loop. *)
-Definition ghost_args (inloop : bool) (gv : senv) : list string :=
-  map (fun p => if inloop then gh_name (fst p) else old_name (fst p)) gv.
+(** The ghost arguments of a call of a loop: [gh.y] in the body of a
+    loop, [old.y] in a procedure. *)
+Definition ghost_args (inloop : bool) (gv : senv) : list garg :=
+  map (fun p => if inloop then GGh (fst p) else GOld (fst p)) gv.
 
 (** ** Terms, conditions, commands *)
 
@@ -160,31 +161,25 @@ Section Loops.
   Variable Δ : senv.
   Variable Rs : rtable.
 
-  Definition loop_contract (c : cmd) : hcontract :=
-    match c with
-    | CWhile _ lp b inv body =>
-        let gv := ghost_vars Δ Rs c in
-        let s := old_to_gh gv in
-        mkHC (ghost_params gv) (map (fsubst s) (inv :: known_R Rs lp))
-             (fsubst s (fand inv (FNot (wcond_formula b)))) (wmods procs body)
-    | _ => default_hc
-    end.
+  (** The contract and the body of the procedure of the loop
+      [CWhile r lp b inv body], from the parts of the loop. *)
+  Definition loop_contract (r lp : string) (b : wcond) (inv : formula) (body : cmd) : hcontract :=
+    let gv := ghost_vars Δ Rs (CWhile r lp b inv body) in
+    let s := old_to_gh gv in
+    mkHC (ghost_params gv) (map (fsubst s) (inv :: known_R Rs lp))
+         (fsubst s (fand inv (FNot (wcond_formula b)))) (wmods procs body).
 
-  Definition loop_body (c : cmd) : expr :=
-    match c with
-    | CWhile r lp b _ body =>
-        let gs := map fst (ghost_params (ghost_vars Δ Rs c)) in
-        trCond b 0 (fun cnd n1 =>
-          EIf cnd (tr Δ Rs true body n1 (fun _ => ECall r lp [] gs (ERet AUnit))) (ERet AUnit))
-    | _ => ERet AUnit
-    end.
+  Definition loop_body (r lp : string) (b : wcond) (inv : formula) (body : cmd) : expr :=
+    let gs := ghost_args true (ghost_vars Δ Rs (CWhile r lp b inv body)) in
+    trCond b 0 (fun cnd n1 =>
+      EIf cnd (tr Δ Rs true body n1 (fun _ => ECall r lp [] gs (ERet AUnit))) (ERet AUnit)).
 
   (** The procedures of the loops of [c], nested ones included, with their
       contracts. *)
   Fixpoint tr_loops (c : cmd) : list (fundef * (string * hcontract)) :=
     match c with
-    | CWhile _ lp _ _ body =>
-        (mkFun lp [] TyUnit (loop_body c), (lp, loop_contract c)) :: tr_loops body
+    | CWhile r lp b inv body =>
+        (mkFun lp [] TyUnit (loop_body r lp b inv body), (lp, loop_contract r lp b inv body)) :: tr_loops body
     | CSeq c1 c2 | CIf _ c1 c2 => tr_loops c1 ++ tr_loops c2
     | CSkip | CAssign _ _ | CSet _ _ _ | CPop _ | CCall _ _ => []
     end.

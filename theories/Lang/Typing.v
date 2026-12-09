@@ -57,15 +57,14 @@ Definition ghosts_of (Sp : hspec) (f : string) : list (string * ty) := hc_ghost 
 
 (** The type of a ghost argument: [old.y] of the enclosing procedure,
     or one of the caller's own ghost parameters [gh.y]. *)
-Definition ghost_arg_ty (Δ : senv) (inproc : bool) (G : list (string * ty)) (g : string) : option ty :=
-  match classify g with
-  | KOld y => if inproc then assoc y Δ else None
-  | KGh _ => assoc g G
-  | _ => None
+Definition ghost_arg_ty (Δ : senv) (inproc : bool) (G : list (string * ty)) (g : garg) : option ty :=
+  match g with
+  | GOld y => if inproc then assoc y Δ else None
+  | GGh y => assoc (gh_name y) G
   end.
 
 Fixpoint ghost_args_ok (Δ : senv) (inproc : bool) (G : list (string * ty))
-  (gs : list string) (H : list (string * ty)) : bool :=
+  (gs : list garg) (H : list (string * ty)) : bool :=
   match gs, H with
   | [], [] => true
   | g :: gs', (_, T) :: H' =>

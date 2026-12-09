@@ -89,8 +89,8 @@ Section Conditions.
   (** The procedure of a loop, its contract, the scope of I and R. *)
   Definition loop_fact (c : cmd) : Prop :=
     match c with
-    | CWhile _ lp _ inv _ =>
-        fun_fact lp (loop_contract procs Δ Rs c) /\ Forall (scoped (ictx m Δ)) (inv :: known_R Rs lp)
+    | CWhile r lp b inv body =>
+        fun_fact lp (loop_contract procs Δ Rs r lp b inv body) /\ Forall (scoped (ictx m Δ)) (inv :: known_R Rs lp)
     | _ => True
     end.
 

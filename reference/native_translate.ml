@@ -22,7 +22,7 @@ let old_to_gh (gv : senv) =
     (fun (y, t) s -> match t with TyArr -> add_arr (old_name y) (gh_name y) s | _ -> add_int (old_name y) (TVar (gh_name y)) s)
     gv subst_empty
 
-let ghost_args inloop (gv : senv) = List.map (fun (y, _) -> if inloop then gh_name y else old_name y) gv
+let ghost_args inloop (gv : senv) = List.map (fun (y, _) -> if inloop then GGh y else GOld y) gv
 
 (* A term evaluated into an atom, handed to [k] with the next free
    number of a temporary. *)
@@ -71,29 +71,25 @@ let rec tr delta rs inloop c n (k : int -> expr) =
   | CCall (r, p) -> ECall (r, p, [], [], k n)
   | CWhile (r, lp, _, _, _) -> ECall (r, lp, [], ghost_args inloop (ghost_vars delta rs c), k n)
 
-let loop_contract procs delta rs c =
-  match c with
-  | CWhile (_, lp, b, inv, body) ->
-      let gv = ghost_vars delta rs c in
-      let s = old_to_gh gv in
-      { hc_ghost = ghost_params gv;
-        hc_pre = List.map (fsubst s) (inv :: known_R rs lp);
-        hc_post = fsubst s (fand inv (FNot (wcond_formula b)));
-        hc_mod = wmods procs body }
-  | _ -> default_hc
+(* The contract and the body of the procedure of the loop
+   CWhile (r, lp, b, inv, body), from the parts of the loop. *)
+let loop_contract procs delta rs r lp b inv body =
+  let gv = ghost_vars delta rs (CWhile (r, lp, b, inv, body)) in
+  let s = old_to_gh gv in
+  { hc_ghost = ghost_params gv;
+    hc_pre = List.map (fsubst s) (inv :: known_R rs lp);
+    hc_post = fsubst s (fand inv (FNot (wcond_formula b)));
+    hc_mod = wmods procs body }
 
-let loop_body delta rs c =
-  match c with
-  | CWhile (r, lp, b, _, body) ->
-      let gs = List.map fst (ghost_params (ghost_vars delta rs c)) in
-      tr_cond b 0 (fun cnd n1 ->
-          EIf (cnd, tr delta rs true body n1 (fun _ -> ECall (r, lp, [], gs, ERet AUnit)), ERet AUnit))
-  | _ -> ERet AUnit
+let loop_body delta rs r lp b inv body =
+  let gs = ghost_args true (ghost_vars delta rs (CWhile (r, lp, b, inv, body))) in
+  tr_cond b 0 (fun cnd n1 -> EIf (cnd, tr delta rs true body n1 (fun _ -> ECall (r, lp, [], gs, ERet AUnit)), ERet AUnit))
 
 let rec tr_loops procs delta rs c =
   match c with
-  | CWhile (_, lp, _, _, body) ->
-      ({ fd_name = lp; fd_params = []; fd_ret = TyUnit; fd_body = loop_body delta rs c }, (lp, loop_contract procs delta rs c))
+  | CWhile (r, lp, b, inv, body) ->
+      ( { fd_name = lp; fd_params = []; fd_ret = TyUnit; fd_body = loop_body delta rs r lp b inv body },
+        (lp, loop_contract procs delta rs r lp b inv body) )
       :: tr_loops procs delta rs body
   | CSeq (c1, c2) | CIf (_, c1, c2) -> tr_loops procs delta rs c1 @ tr_loops procs delta rs c2
   | CSkip | CAssign _ | CSet _ | CPop _ | CCall _ -> []

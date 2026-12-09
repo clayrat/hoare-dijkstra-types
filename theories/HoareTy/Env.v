@@ -347,9 +347,9 @@ Proof.
     destruct (IH H Hok) as (gvs & Egs & Hgvs).
     assert (Hv : exists w, eval_atom E (ghost_atom g) = Some w /\ has_ty w T = true).
     { unfold ghost_arg_ty in Eg. unfold ghost_atom.
-      destruct (classify g) as [ | | | | | | y | y | ]; try discriminate Eg.
+      destruct g as [y | y].
       - destruct inproc; [ | discriminate Eg]. exact (HΔ y T Eg).
-      - exact (HG g T Eg). }
+      - exact (HG (gh_name y) T Eg). }
     destruct Hv as (w & Ew & Hw). exists (w :: gvs). split.
     + cbn [map eval_atoms]. rewrite Ew, Egs. reflexivity.
     + constructor; [exact Hw | exact Hgvs].

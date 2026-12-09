@@ -241,7 +241,7 @@ Qed.
 (** The term of the ghost argument for [gh.y]: [y] for [old.y], in a
     procedure; [gh.y] itself in the body of a loop. *)
 Definition gimg (b : bool) (y : string) : atom :=
-  ghost_atom (if b then gh_name y else old_name y).
+  ghost_atom (if b then GGh y else GOld y).
 
 Lemma bind_ghosts_state : forall (gv : senv) b s,
   bind_ghosts (ghost_params gv) (ghost_args b gv) s = bind_state gv gh_name (gimg b) s.
@@ -258,9 +258,6 @@ Proof.
   rewrite IH by (intros y' U' Hin; apply (H y' U'); now right).
   destruct (H y T (or_introl eq_refl)) as [-> | ->]; reflexivity.
 Qed.
-
-Lemma ghost_args_self : forall (gv : senv), map fst (ghost_params gv) = ghost_args true gv.
-Proof. intros gv. unfold ghost_params, ghost_args. rewrite map_map. reflexivity. Qed.
 
 Lemma subst_empty_int : forall ρ x, vint (subst_val subst_empty ρ) x = vint ρ x.
 Proof. reflexivity. Qed.

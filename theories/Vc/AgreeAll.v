@@ -296,7 +296,7 @@ Section Program.
   Lemma main_loops_nodup : NoDup (map loop_lp (loops (w_main W))).
   Proof.
     pose proof src_loops_nodup as H. unfold all_loops in H. apply NoDup_map_app in H as [_ H].
-    rewrite tr_loops_map, map_map in H. exact H.
+    rewrite tr_loops_map, map_map, loop_entry_names in H. exact H.
   Qed.
 
   Lemma proc_loops_nodup : forall pr, In pr procs -> NoDup (map loop_lp (loops (pr_body pr))).
@@ -304,7 +304,7 @@ Section Program.
     intros pr Hin. pose proof src_loops_nodup as H. unfold all_loops in H.
     apply NoDup_map_app in H as [H _].
     pose proof (NoDup_map_flat_map _ _ procs pr H Hin) as H'. cbv beta in H'.
-    rewrite tr_loops_map, map_map in H'. exact H'.
+    rewrite tr_loops_map, map_map, loop_entry_names in H'. exact H'.
   Qed.
 
   (** *** The triples *)

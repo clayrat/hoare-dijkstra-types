@@ -8,10 +8,11 @@
       only [write] stores it in a state variable;
     - [read y] and [write y a] read and write a state variable [y] of the
       typing context Δ ([senv]);
-    - a call carries ghost arguments besides its arguments: names
-      [old.y] of the caller or its own ghost parameters [gh.y].  Only the
-      generator reads them; the evaluator skips them, and in user mode
-      the list is empty (plan, stage 1).
+    - a call carries ghost arguments besides its arguments ([garg]):
+      [old.y] of the caller or its own ghost parameters [gh.y], by
+      constructor, not by the form of a name.  Only the generator reads
+      them; the evaluator skips them, and in user mode the list is empty
+      (plan, stage 1).
 
     Lists and [match] of lecture 9 are left out (plan, «Результат и
     границы»). *)
@@ -25,10 +26,17 @@ Local Open Scope string_scope.
 
 Inductive prim : Type := PAdd | PSub | PLength | PGet | PSet | PPop.
 
+(** A ghost argument: [GOld y] is [old.y], the value of the state
+    variable [y] on entry to the calling procedure; [GGh y] is [gh.y], a
+    ghost parameter of the calling procedure of a loop. *)
+Inductive garg : Type :=
+| GOld (y : string)
+| GGh (y : string).
+
 Inductive expr : Type :=
 | ERet (a : atom)
 | EPrim (x : string) (p : prim) (args : list atom) (e : expr)
-| ECall (x : string) (f : string) (args : list atom) (ghosts : list string) (e : expr)
+| ECall (x : string) (f : string) (args : list atom) (ghosts : list garg) (e : expr)
 | ERead (x : string) (y : string) (e : expr)
 | EWrite (y : string) (a : atom) (e : expr)
 | EIf (c : cond) (e1 e2 : expr).

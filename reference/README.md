@@ -10,6 +10,8 @@
       - [native_heap.ml](native_heap.ml) — heap type checker, evaluator and verification conditions for commands with aliased arrays.
     - [native_oracle.ml](native_oracle.ml) — oracle wrappers for splitting disequalities and looking up lemmas.
 - [hoare.ml](../extraction/Extract.v) — OCaml implementation generated from Rocq. The link opens its extraction specification.
-  - [bridge.ml](bridge.ml) — converts between extracted and native representations and supplies shared test inputs.
-    - [diff.ml](diff.ml) — compares the two implementations on the same inputs.
-    - [smtcheck.ml](smtcheck.ml) — checks solver verdicts against Z3 and cvc5 and validates countermodels.
+  - [examples.ml](examples.ml) — shared test inputs, written in the extracted syntax.
+  - [bridge.ml](bridge.ml) — converts between extracted and native representations.
+    - [harness.ml](harness.ml) — shared check counts and verdict kinds; when a comparison fails, prints where the two native values first differ, as constructors where both print alike.
+      - [diff.ml](diff.ml) — compares the two implementations on the same inputs.
+      - [smtcheck.ml](smtcheck.ml) — checks solver verdicts against Z3 and cvc5 and validates countermodels.

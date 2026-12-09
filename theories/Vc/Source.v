@@ -84,10 +84,15 @@ Qed.
 (** The name of the procedure of a loop. *)
 Definition loop_lp (c : cmd) : string := match c with CWhile _ lp _ _ _ => lp | _ => EmptyString end.
 
-(** The procedure of a loop and its contract. *)
+(** The procedure of a loop and its contract.  It is read only at the
+    elements of [loops], which are loops ([loops_are_loops]). *)
 Definition loop_entry (procs : list wproc) (Δ : senv) (Rs : rtable) (c : cmd)
   : fundef * (string * hcontract) :=
-  (mkFun (loop_lp c) [] TyUnit (loop_body Δ Rs c), (loop_lp c, loop_contract procs Δ Rs c)).
+  match c with
+  | CWhile r lp b inv body =>
+      (mkFun lp [] TyUnit (loop_body Δ Rs r lp b inv body), (lp, loop_contract procs Δ Rs r lp b inv body))
+  | _ => (mkFun EmptyString [] TyUnit (ERet AUnit), (EmptyString, default_hc))
+  end.
 
 Lemma tr_loops_map : forall procs Δ Rs c,
   tr_loops procs Δ Rs c = map (loop_entry procs Δ Rs) (loops c).
@@ -98,6 +103,14 @@ Proof.
   - now rewrite map_app, IH1, IH2.
   - now rewrite map_app, IH1, IH2.
   - now rewrite IH.
+Qed.
+
+(** The procedures of the loops of [c] are named by [loop_lp]. *)
+Lemma loop_entry_names : forall procs Δ Rs c,
+  map (fun c' => fd_name (fst (loop_entry procs Δ Rs c'))) (loops c) = map loop_lp (loops c).
+Proof.
+  intros procs Δ Rs c. apply map_ext_in. intros c' Hc. pose proof (loops_are_loops c c' Hc) as Hl.
+  destruct c'; try (exfalso; exact Hl). reflexivity.
 Qed.
 
 (** The obligations of the body of a loop in algorithm 1. *)
@@ -327,7 +340,10 @@ Section Types.
 
   (** The body of the procedure of a loop is typed. *)
   Definition loop_typed (c : cmd) : Prop :=
-    exists G T, ty_expr MTrans P Sp Δ true G [] (loop_body Δ Rs c) = Ok T.
+    match c with
+    | CWhile r lp b inv body => exists G T, ty_expr MTrans P Sp Δ true G [] (loop_body Δ Rs r lp b inv body) = Ok T
+    | _ => True
+    end.
 
   (** What the simulation needs of a command and of the bodies of its
       loops, but for the procedures of the loops: the rules [cmd_ok] of
@@ -396,7 +412,7 @@ Section Types.
       destruct (Hloops _ (or_introl eq_refl)) as (G' & T' & Hlt). cbn [loop_body] in Hlt.
       destruct (trCond_if_ty true G' b Hsb Hpb 0
                   (fun n1 => tr Δ Rs true body n1
-                     (fun _ => ECall r lp [] (map fst (ghost_params (ghost_vars Δ Rs (CWhile r lp b inv body))))
+                     (fun _ => ECall r lp [] (ghost_args true (ghost_vars Δ Rs (CWhile r lp b inv body)))
                                  (ERet AUnit)))
                   (fun _ => ERet AUnit) [] T' Hlt) as [Hb (n1 & Γ1 & T2 & He1 & _)].
       split; [exact Hb | ].
@@ -660,8 +676,9 @@ Section Triple.
 
   Lemma triple_typed : forall c', In c' (loops c) -> loop_typed P Sp Δ Rs c'.
   Proof.
-    intros c' Hc. exists (ghosts_of Sp (loop_lp c')), TyUnit.
-    exact (ty_fun_body MTrans P Sp Δ _ (Htyped _ (Hfuns c' Hc))).
+    intros c' Hc. destruct c' as [ | | | | | | r lp b inv body | ]; try exact I.
+    exists (ghosts_of Sp lp), TyUnit.
+    exact (ty_fun_body MTrans P Sp Δ _ (Htyped _ (Hfuns _ Hc))).
   Qed.
 
   Lemma triple_good : cgood P Sp Δ procs c.
@@ -679,22 +696,22 @@ Section Triple.
     rewrite HRs. exact (proj2 (known_facts P Sp Δ procs ctx Hctx c K0 triple_good Hinvs HK0)).
   Qed.
 
-  Lemma triple_fun : forall c', In c' (loops c) ->
-    fun_fact P Sp (loop_lp c') (loop_contract procs Δ Rs c').
+  Lemma triple_fun : forall r lp b inv body, In (CWhile r lp b inv body) (loops c) ->
+    fun_fact P Sp lp (loop_contract procs Δ Rs r lp b inv body).
   Proof.
-    intros c' Hc. split.
-    - exists (fst (loop_entry procs Δ Rs c')). split; [ | split; reflexivity].
-      exact (find_fun_self P _ HP (Hfuns c' Hc)).
+    intros r lp b inv body Hc. split.
+    - exists (fst (loop_entry procs Δ Rs (CWhile r lp b inv body))). split; [ | split; reflexivity].
+      exact (find_fun_self P _ HP (Hfuns _ Hc)).
     - unfold hcontract_of.
-      rewrite (nodup_in_assoc Sp (loop_lp c') (loop_contract procs Δ Rs c') HSp (Hspecs c' Hc)). reflexivity.
+      rewrite (nodup_in_assoc Sp lp (loop_contract procs Δ Rs r lp b inv body) HSp (Hspecs _ Hc)). reflexivity.
   Qed.
 
   Lemma triple_loop_fact : forall m, (forall p, scoped ctx p -> scoped (ictx m Δ) p) ->
     forall c', In c' (loops c) -> loop_fact Δ m P Sp procs Rs c'.
   Proof.
-    intros m Hm c' Hc. pose proof (triple_fun c' Hc) as Hf.
+    intros m Hm c' Hc.
     destruct c' as [ | | | | | | r lp b inv body | ]; try exact I. cbn [loop_fact].
-    split; [exact Hf | ]. constructor.
+    split; [exact (triple_fun r lp b inv body Hc) | ]. constructor.
     - apply Hm. exact (proj1 (Forall_forall _ _) Hinvs inv (loops_inv c r lp b inv body Hc)).
     - apply Forall_forall. intros p Hp. apply Hm.
       exact (proj1 (Forall_forall _ _) (proj1 (triple_known r lp b inv body Hc)) p Hp).

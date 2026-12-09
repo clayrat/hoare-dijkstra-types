@@ -90,11 +90,12 @@ Fixpoint bind_state (Δ : senv) (name : string -> string) (img : string -> atom)
   | (y, T) :: Δ' => bind_atom (name y) T (img y) (bind_state Δ' name img s)
   end.
 
-(** The term of a ghost argument in the caller. *)
-Definition ghost_atom (g : string) : atom :=
-  match classify g with KOld y => AVar y | _ => AVar g end.
+(** The term of a ghost argument in the caller: [old.y] is [y], the
+    caller's own name for its entry value; [gh.y] is itself. *)
+Definition ghost_atom (g : garg) : atom :=
+  match g with GOld y => AVar y | GGh y => AVar (gh_name y) end.
 
-Fixpoint bind_ghosts (G : list (string * ty)) (gs : list string) (s : subst) : subst :=
+Fixpoint bind_ghosts (G : list (string * ty)) (gs : list garg) (s : subst) : subst :=
   match G, gs with
   | (g, T) :: G', ga :: gs' => bind_atom g T (ghost_atom ga) (bind_ghosts G' gs' s)
   | _, _ => s
@@ -115,16 +116,16 @@ Definition read_hyp (T : ty) (r : string) (a : atom) : formula :=
 
 (** The parameters and the ghost parameters of a callee by the arguments. *)
 Definition call_args (ps : list (string * ty)) (args : list atom) (G : list (string * ty))
-  (gs : list string) : subst :=
+  (gs : list garg) : subst :=
   bind_ghosts G gs (inst_subst ps args).
 
 Definition call_pre (Δ : senv) (μ : cur) (c : hcontract) (ps : list (string * ty)) (args : list atom)
-  (gs : list string) : formula :=
+  (gs : list garg) : formula :=
   fconj (map (fsubst (bind_state Δ (fun y => y) (cur_get μ) (call_args ps args (hc_ghost c) gs))) (hc_pre c)).
 
 (** [μ] before the call, [μ'] after it. *)
 Definition call_post (Δ : senv) (μ μ' : cur) (c : hcontract) (ps : list (string * ty)) (T : ty)
-  (args : list atom) (gs : list string) (r : string) : formula :=
+  (args : list atom) (gs : list garg) (r : string) : formula :=
   fsubst (res_subst T r (bind_state Δ (fun y => y) (cur_get μ')
             (bind_state Δ old_name (cur_get μ) (call_args ps args (hc_ghost c) gs)))) (hc_post c).
 

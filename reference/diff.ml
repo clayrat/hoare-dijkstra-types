@@ -2,6 +2,8 @@
    the extract on every example of the lecture and the inputs of
    Tests.v.
 
+   - The explanations of harness.ml: two values that print alike are
+     told apart.
    - Names: classify and the predicates of binding on names of every
      form, and the names the generators make.
    - Algorithm 2 on programs written by hand (Tests.v, stages 1–3): the
@@ -46,46 +48,19 @@
    The native reference has its own syntax and does not see the
    extract.  The bridge (bridge.ml) translates the values of the extract
    into the native syntax, and the counter-models and the states in both
-   directions; the results are compared in the native syntax. *)
+   directions; the results are compared in the native syntax.  The
+   examples are in examples.ml; the frame of the checks is harness.ml,
+   whose printers show, for a comparison that fails, where the two
+   values first differ, as constructors where both print alike. *)
 (* Zarith's Z, before the extract's own module Z hides it. *)
 module Big = Z
 
 open Hoare
 module N = Bridge.N
 open Bridge
+open Examples
+open Harness
 
-(* ---- the checks ---- *)
-
-let failures = ref 0
-let checks = ref 0
-
-let check name b =
-  incr checks;
-  if not b then begin incr failures; Printf.printf "FAIL %s\n" name end
-
-(* A call of the native reference: an exception is a failure of the
-   check [name], not the end of the run. *)
-let natively name f =
-  try Some (f ()) with e -> check (name ^ ": the native reference raises " ^ Printexc.to_string e) false; None
-
-let check_natively name f = Option.iter (check name) (natively name f)
-
-(* [x], translated, equals the native [nf ()]. *)
-let same name x nf = check_natively name (fun () -> x = nf ())
-
-(* Results: both accept with equal values, or both refuse with one
-   error string. *)
-let same_result name (xr : (string, 'a) result) (nf : unit -> ('b, string) Stdlib.result) (eq : 'a -> 'b -> bool) =
-  Option.iter
-    (fun (nr : ('b, string) Stdlib.result) ->
-      match xr, nr with
-      | Ok a, Stdlib.Ok b -> check (name ^ ": accepted by both, the same answer") (eq a b)
-      | Err e, Stdlib.Error e' -> check (name ^ ": refused by both: " ^ e ^ " / " ^ e') (e = e')
-      | Ok _, Stdlib.Error e -> check (name ^ ": refused natively only: " ^ e) false
-      | Err e, Stdlib.Ok _ -> check (name ^ ": refused by the extract only: " ^ e) false)
-    (natively name nf)
-
-let units () () = true
 let x_ok = function Ok _ -> true | Err _ -> false
 let x_err = function Ok _ -> "" | Err e -> e
 
@@ -98,25 +73,22 @@ type ('c, 'd) oracles = {
   o_name : string;
   xo : obligation -> 'c verdict;
   no : N.obligation -> 'd N.verdict;
-  xk : 'c verdict -> string;
-  nk : 'd N.verdict -> string;
+  xk : 'c verdict -> Kind.t;
+  nk : 'd N.verdict -> Kind.t;
   xc : obligation -> 'c -> bool;
 }
 
-let kind_x = function Proved _ -> "Proved" | Refuted _ -> "Refuted" | Unknown _ -> "Unknown"
-let kind_n = function N.Proved _ -> "Proved" | N.Refuted _ -> "Refuted" | N.Unknown _ -> "Unknown"
-
 let lkind_x = function
-  | Proved (Inl _) -> "Proved"
-  | Proved (Inr name) -> "lemma " ^ name
-  | Refuted _ -> "Refuted"
-  | Unknown _ -> "Unknown"
+  | Proved (Inl _) -> Kind.Proved
+  | Proved (Inr name) -> Kind.Lemma name
+  | Refuted _ -> Kind.Refuted
+  | Unknown _ -> Kind.Unknown
 
 let lkind_n = function
-  | N.Proved (N.Inner _) -> "Proved"
-  | N.Proved (N.Lemma name) -> "lemma " ^ name
-  | N.Refuted _ -> "Refuted"
-  | N.Unknown _ -> "Unknown"
+  | N.Proved (N.Inner _) -> Kind.Proved
+  | N.Proved (N.Lemma name) -> Kind.Lemma name
+  | N.Refuted _ -> Kind.Refuted
+  | N.Unknown _ -> Kind.Unknown
 
 (* Over the split: one certificate per part, each checked on its part. *)
 let neq_cert ob cs =
@@ -165,8 +137,8 @@ let both_oracles e = e.each o_prove; e.each o_neq
    (Proved; z3 and cvc5 agree, make smt).  A divergence listed here is
    checked to occur, and any other is a failure. *)
 let divergences =
-  [ ("mult: check_prog of the translation, prove", 0, "Unknown", "Proved");
-    ("mult: check_prog of the translation, neq_oracle prove", 0, "Unknown", "Proved") ]
+  [ ("mult: check_prog of the translation, prove", 0, Kind.Unknown, Kind.Proved);
+    ("mult: check_prog of the translation, neq_oracle prove", 0, Kind.Unknown, Kind.Proved) ]
 
 let diverged = ref []
 
@@ -175,17 +147,18 @@ let diverged = ref []
    a report that pairs an obligation with a verdict not its own fails
    here. *)
 let compare_verdicts name o (xs : (obligation * 'c verdict) list) (ns : (N.obligation * 'd N.verdict) list) =
-  check (name ^ ": the obligations") (List.map (fun (ob, _) -> n_obligation ob) xs = List.map fst ns);
+  equal T.obligations (name ^ ": the obligations") (List.map (fun (ob, _) -> n_obligation ob) xs) (List.map fst ns);
   if List.length xs = List.length ns then
     List.iteri
       (fun i ((ob, vx), (ob', vn)) ->
         let tag = Printf.sprintf "%s: obligation %d" name i in
         let kx = o.xk vx and kn = o.nk vn in
+        let kinds = Kind.to_string kx ^ " / " ^ Kind.to_string kn in
         if kx <> kn && List.mem (name, i, kx, kn) divergences then begin
           diverged := (name, i, kx, kn) :: !diverged;
-          Printf.printf "known divergence of the solvers of lecture 9: %s: %s / %s\n" tag kx kn
+          Printf.printf "known divergence of the solvers of lecture 9: %s: %s\n" tag kinds
         end
-        else check (tag ^ ": verdict " ^ kx ^ " / " ^ kn) (kx = kn);
+        else check (tag ^ ": verdict " ^ kinds) (kx = kn);
         (match vx with
          | Proved c -> check (tag ^ ": the extract's certificate") (o.xc ob c)
          | Refuted m ->
@@ -211,8 +184,26 @@ let compare_checked name o xr nf =
       | Err e, Stdlib.Ok _ -> check (name ^ ": refused by the extract only: " ^ e) false)
     (natively name nf)
 
-(* The kinds of a report of the extract, or its error. *)
-let kinds o = function Ok l -> List.map (fun (_, v) -> o.xk v) l | Err e -> [ "Err " ^ e ]
+(* The kinds of a report of the extract, or its error; as printed. *)
+let kinds o = function Ok l -> Stdlib.Ok (List.map (fun (_, v) -> o.xk v) l) | Err e -> Stdlib.Error e
+
+let show_kinds = function
+  | Stdlib.Ok ks -> String.concat " " (List.map Kind.to_string ks)
+  | Stdlib.Error e -> "Err " ^ e
+
+(* ---- the explanations of harness.ml ---- *)
+
+(* Two values that differ but once printed alike: the explanation of a
+   failure tells them apart, by the grouping of a sequence and by the
+   constructors under a form both print as. *)
+let () =
+  let explains name t x n lines = equal ~sides:("explained", "expected") T.strs ("explanation: " ^ name) (T.explain t x n) lines in
+  explains "a sequence nested to the left and to the right" T.cmd
+    (N.CSeq (N.CSeq (N.CSkip, N.CSkip), N.CSkip))
+    (N.CSeq (N.CSkip, N.CSeq (N.CSkip, N.CSkip)))
+    [ "the extract: (skip; skip); skip"; "natively:    skip; skip; skip" ];
+  explains "a κ and a boolean of one name" T.formula (N.FKappa ("k", [])) (N.FAtom (N.BVar "k"))
+    [ "both print as k; as constructors:"; "the extract: FKappa (\"k\", [])"; "natively:    FAtom (BVar \"k\")" ]
 
 (* ---- names ---- *)
 
@@ -225,30 +216,30 @@ let () =
   List.iter
     (fun s ->
       let tag what = Printf.sprintf "the name %S: %s" s what in
-      same (tag "classify") (n_kind (classify0 s)) (fun () -> N.classify s);
+      same T.name_kind (tag "classify") (n_kind (classify0 s)) (fun () -> N.classify s);
       List.iter
         (fun m ->
           let ms = match m with MUser -> "user" | MTrans -> "translation" in
-          same (tag ("let_ok in " ^ ms ^ " mode")) (let_ok m s) (fun () -> N.let_ok (n_mode m) s);
-          same (tag ("proc_ok in " ^ ms ^ " mode")) (proc_ok m s) (fun () -> N.proc_ok (n_mode m) s))
+          same T.bool (tag ("let_ok in " ^ ms ^ " mode")) (let_ok m s) (fun () -> N.let_ok (n_mode m) s);
+          same T.bool (tag ("proc_ok in " ^ ms ^ " mode")) (proc_ok m s) (fun () -> N.proc_ok (n_mode m) s))
         [ MUser; MTrans ];
-      same (tag "var_ok") (var_ok s) (fun () -> N.var_ok s);
-      same (tag "copy_base") (copy_base s) (fun () -> N.copy_base s);
-      same (tag "plain") (plain s) (fun () -> N.plain s);
-      same (tag "split_last") (split_last s) (fun () -> N.split_last s);
-      same (tag "decimal_of") (decimal_of s) (fun () -> N.decimal_of s);
-      same (tag "the copy r.s") (copy_name "r" s) (fun () -> N.copy_name "r" s);
-      same (tag "old.s") (old_name s) (fun () -> N.old_name s);
-      same (tag "gh.s") (gh_name s) (fun () -> N.gh_name s))
+      same T.bool (tag "var_ok") (var_ok s) (fun () -> N.var_ok s);
+      same T.bool (tag "copy_base") (copy_base s) (fun () -> N.copy_base s);
+      same T.bool (tag "plain") (plain s) (fun () -> N.plain s);
+      same T.(option (pair "before" str "after" str)) (tag "split_last") (split_last s) (fun () -> N.split_last s);
+      same T.(option zint) (tag "decimal_of") (decimal_of s) (fun () -> N.decimal_of s);
+      same T.str (tag "the copy r.s") (copy_name "r" s) (fun () -> N.copy_name "r" s);
+      same T.str (tag "old.s") (old_name s) (fun () -> N.old_name s);
+      same T.str (tag "gh.s") (gh_name s) (fun () -> N.gh_name s))
     names;
   List.iter
     (fun n ->
       let tag what = Printf.sprintf "the name %s.%d" what n in
-      same (tag "rd") (rd_name (z n)) (fun () -> N.rd_name n);
-      same (tag "cl") (cl_name (z n)) (fun () -> N.cl_name n);
-      same (tag "tmp") (tmp_name (z n)) (fun () -> N.tmp_name n);
-      same (tag "loop") (loop_name (z n)) (fun () -> N.loop_name n);
-      same (tag "rd, classified") (n_kind (classify0 (rd_name (z n)))) (fun () -> N.classify (N.rd_name n)))
+      same T.str (tag "rd") (rd_name (z n)) (fun () -> N.rd_name n);
+      same T.str (tag "cl") (cl_name (z n)) (fun () -> N.cl_name n);
+      same T.str (tag "tmp") (tmp_name (z n)) (fun () -> N.tmp_name n);
+      same T.str (tag "loop") (loop_name (z n)) (fun () -> N.loop_name n);
+      same T.name_kind (tag "rd, classified") (n_kind (classify0 (rd_name (z n)))) (fun () -> N.classify (N.rd_name n)))
     [ 0; 1; 7; 10; 12; 99; 100; 12345 ]
 
 (* ---- algorithm 2 on programs written by hand (Tests.v, stages 1–3) ---- *)
@@ -262,16 +253,16 @@ let lcall x f e = ECall (x, f, [], [], e)
    expected of Tests.v, accepted or not. *)
 let typed name m delta sp p expected =
   let xr = ty_prog m delta sp p in
-  same_result (name ^ ": ty_prog") xr
+  same_result T.unit (name ^ ": ty_prog") xr
     (fun () -> N.ty_prog (n_mode m) (n_tenv delta) (n_hspec sp) (n_prog p))
-    units;
+    Fun.id;
   check (name ^ ": ty_prog as in Tests.v: " ^ x_err xr) (x_ok xr = expected)
 
 let typed_client name m delta sp p cl expected =
   let xr = ty_client m delta sp p cl in
-  same_result (name ^ ": ty_client") xr
+  same_result T.ty (name ^ ": ty_client") xr
     (fun () -> N.ty_client (n_mode m) (n_tenv delta) (n_hspec sp) (n_prog p) (n_client cl))
-    (fun t t' -> n_ty t = t');
+    n_ty;
   check (name ^ ": ty_client as in Tests.v: " ^ x_err xr) (x_ok xr = expected)
 
 let () =
@@ -312,11 +303,11 @@ let () =
   let sp_gh = [ ("loop.0", hc_gh [ ("gh.a", TyArr) ]); ("loop.1", hc_gh [ ("gh.a", TyArr) ]) ] in
   List.iteri
     (fun i (d, e) -> typed (Printf.sprintf "ghost arguments %d" i) MTrans dA sp_gh [ loop0; d ] e)
-    [ (caller "f" [ "old.a" ], true); (caller "f" [], false); (caller "f" [ "old.a"; "old.a" ], false);
-      (caller "f" [ "old.x" ], false); (caller "f" [ "gh.a" ], false); (caller "f" [ "a" ], false);
-      (caller "loop.1" [ "gh.a" ], true); (caller "loop.1" [ "old.a" ], true) ];
+    [ (caller "f" [ GOld "a" ], true); (caller "f" [], false); (caller "f" [ GOld "a"; GOld "a" ], false);
+      (caller "f" [ GOld "x" ], false); (caller "f" [ GGh "a" ], false); (caller "loop.1" [ GGh "a" ], true);
+      (caller "loop.1" [ GOld "a" ], true) ];
   typed_client "old.a outside a procedure" MTrans dA sp_gh [ loop0 ]
-    { cl_pre = []; cl_body = ECall ("cl.0", "loop.0", [], [ "old.a" ], ERet AUnit); cl_post = ftrue }
+    { cl_pre = []; cl_body = ECall ("cl.0", "loop.0", [], [ GOld "a" ], ERet AUnit); cl_post = ftrue }
     false;
   List.iteri
     (fun i (g, e) -> typed (Printf.sprintf "ghost parameters %d" i) MTrans dA [ ("loop.0", hc_gh g) ] [ loop0 ] e)
@@ -350,7 +341,7 @@ let () =
       ("a parameter with the name of a state variable", MUser, [ fn "f" [ ("x", TyInt) ] TyUnit (ERet AUnit) ], []);
       ("a state variable bound by let", MUser, one TyUnit (EPrim ("x", PAdd, [ num 1; num 1 ], ERet AUnit)), []);
       ("set of an integer", MUser, one TyUnit (lread "t" "x" (EPrim ("u", PSet, [ AVar "t"; num 0; num 0 ], ERet AUnit))), []);
-      ("ghost arguments in user mode", MUser, [ pop_def; fn "f" [] TyUnit (ECall ("r", "p", [], [ "old.a" ], ERet AUnit)) ], []);
+      ("ghost arguments in user mode", MUser, [ pop_def; fn "f" [] TyUnit (ECall ("r", "p", [], [ GOld "a" ], ERet AUnit)) ], []);
       ("ghost parameters of another type", MTrans, [ loop0 ], [ ("loop.0", hc_gh [ ("gh.x", TyArr) ]) ]) ]
 
 (* The scopes and sorts of the contracts; modifies (Tests.v). *)
@@ -358,7 +349,7 @@ let () =
   List.iteri
     (fun i (sp, e) ->
       let r = spec_ok dA sp pp in
-      same (Printf.sprintf "spec_ok %d" i) r (fun () -> N.spec_ok (n_tenv dA) (n_hspec sp) (n_prog pp));
+      same T.bool (Printf.sprintf "spec_ok %d" i) r (fun () -> N.spec_ok (n_tenv dA) (n_hspec sp) (n_prog pp));
       check (Printf.sprintf "spec_ok %d as in Tests.v" i) (r = e))
     [ ([ ("p", c_pop) ], true);
       ([], true);
@@ -370,12 +361,12 @@ let () =
       ([ ("p", hc [ FLe (c 0, v "a") ] ftrue []) ], false);
       ([ ("twice", hc [] (FLe (c 0, v nu)) []) ], true);
       ([ ("p", hc [] (FLe (c 0, v "y")) []) ], false) ];
-  same "spec_ok of ghost_prog" (spec_ok dA sp_loop ghost_prog) (fun () ->
+  same T.bool "spec_ok of ghost_prog" (spec_ok dA sp_loop ghost_prog) (fun () ->
       N.spec_ok (n_tenv dA) (n_hspec sp_loop) (n_prog ghost_prog));
   List.iteri
     (fun i (sp, e) ->
       let r = mods_ok sp pp in
-      same (Printf.sprintf "mods_ok %d" i) r (fun () -> N.mods_ok (n_hspec sp) (n_prog pp));
+      same T.bool (Printf.sprintf "mods_ok %d" i) r (fun () -> N.mods_ok (n_hspec sp) (n_prog pp));
       check (Printf.sprintf "mods_ok %d as in Tests.v" i) (r = e))
     [ ([ ("p", c_true [ "a" ]); ("twice", c_true [ "a" ]) ], true);
       ([ ("p", c_true []); ("twice", c_true [ "a" ]) ], false);
@@ -387,15 +378,18 @@ let () =
    on every body and client of the examples below. *)
 let () =
   let gen_same name p sp delta scope g phi e psi =
-    same (name ^ ": gen") (n_obligations (gen p sp delta scope g [] phi e psi)) (fun () ->
+    same T.obligations (name ^ ": gen") (n_obligations (gen p sp delta scope g [] phi e psi)) (fun () ->
         N.gen (n_prog p) (n_hspec sp) (n_tenv delta) scope (n_tenv g) [] (n_formulas phi) (n_expr e) (n_formula psi));
-    same (name ^ ": windex") (n_wpf (windex p sp delta scope g [] e psi)) (fun () ->
+    same T.wpf (name ^ ": windex") (n_wpf (windex p sp delta scope g [] e psi)) (fun () ->
         N.windex (n_prog p) (n_hspec sp) (n_tenv delta) scope (n_tenv g) [] (n_expr e) (n_formula psi));
     (* gen is flatten of the index, natively too. *)
-    check_natively (name ^ ": gen = flatten windex, natively") (fun () ->
-        let p', sp', d' = (n_prog p, n_hspec sp, n_tenv delta) in
-        N.gen p' sp' d' scope (n_tenv g) [] (n_formulas phi) (n_expr e) (n_formula psi)
-        = N.flatten (n_formulas phi) (N.windex p' sp' d' scope (n_tenv g) [] (n_expr e) (n_formula psi)))
+    let tag = name ^ ": gen = flatten windex, natively" in
+    Option.iter
+      (fun (obs, flat) -> equal ~sides:("gen", "flatten windex") T.obligations tag obs flat)
+      (natively tag (fun () ->
+           let p', sp', d' = (n_prog p, n_hspec sp, n_tenv delta) in
+           ( N.gen p' sp' d' scope (n_tenv g) [] (n_formulas phi) (n_expr e) (n_formula psi),
+             N.flatten (n_formulas phi) (N.windex p' sp' d' scope (n_tenv g) [] (n_expr e) (n_formula psi)) )))
   in
   gen_same "exercise 1 by hand" [] [] dXY "client" [] [ ex1_pre ] ex1 ex1_post;
   gen_same "exercise 1 by hand under true" [] [] dXY "client" [] [] ex1 ex1_post;
@@ -407,7 +401,7 @@ let () =
     [ ("c_pop", c_pop); ("x in modifies", hc c_pop.hc_pre c_pop.hc_post [ "a"; "x" ]) ];
   List.iter
     (fun fd -> gen_same ("ghost goals, " ^ fd.fd_name) ghost_prog sp_loop dA fd.fd_name [] (hcontract_of sp_loop fd.fd_name).hc_pre fd.fd_body ftrue)
-    [ ghost_caller "f" "old.a"; ghost_caller "loop.1" "gh.a" ];
+    [ ghost_caller "f" (GOld "a"); ghost_caller "loop.1" (GGh "a") ];
   List.iter
     (fun a ->
       List.iter
@@ -429,9 +423,9 @@ let () =
     (fun a ->
       let m, delta, sp, p = (a.a_mode, a.a_delta, a.a_spec, a.a_prog) in
       let m', delta', sp', p' = (n_mode m, n_tenv delta, n_hspec sp, n_prog p) in
-      same (a.a_name ^ ": prog_obligations") (n_obligations (prog_obligations delta sp p)) (fun () ->
+      same T.obligations (a.a_name ^ ": prog_obligations") (n_obligations (prog_obligations delta sp p)) (fun () ->
           N.prog_obligations delta' sp' p');
-      same_result (a.a_name ^ ": prog_ok") (prog_ok m delta sp p) (fun () -> N.prog_ok m' delta' sp' p') units;
+      same_result T.unit (a.a_name ^ ": prog_ok") (prog_ok m delta sp p) (fun () -> N.prog_ok m' delta' sp' p') Fun.id;
       both_oracles
         { each =
             (fun o ->
@@ -439,7 +433,7 @@ let () =
                   N.check_prog o.no m' delta' sp' p')) };
       Option.iter
         (fun cl ->
-          same (a.a_name ^ ": client_obligations") (n_obligations (client_obligations delta sp p cl)) (fun () ->
+          same T.obligations (a.a_name ^ ": client_obligations") (n_obligations (client_obligations delta sp p cl)) (fun () ->
               N.client_obligations delta' sp' p' (n_client cl));
           both_oracles
             { each =
@@ -448,13 +442,15 @@ let () =
                       N.check_client o.no m' delta' sp' p' (n_client cl))) })
         a.a_client)
     anf_examples;
-  let expect name r e = check (name ^ ": as in Tests.v: " ^ String.concat " " (kinds o_prove r)) (kinds o_prove r = e) in
-  let pr = [ "Proved" ] and rf = [ "Refuted" ] in
-  expect "p and twice from 2 ≤ len a" (check_prog prove MUser dA (sp_pp 2) pp) (List.concat [ pr; pr; pr; pr; pr ]);
-  expect "p and twice from 1 ≤ len a" (check_prog prove MUser dA (sp_pp 1) pp) (List.concat [ pr; pr; pr; rf; pr ]);
-  expect "drain" (check_prog prove MUser dA sp_drain [ drain_def ]) (List.concat [ pr; pr; pr ]);
-  expect "a client of drain" (check_client prove MUser dA sp_drain [ drain_def ] cl_drain) pr;
-  expect "loop.0 with gh.a" (check_prog prove MTrans dA (sp_ghost "gh.a") [ loop0_def; f_def ]) (List.concat [ pr; pr; pr; pr; pr; pr ]);
+  let expect name r e =
+    check (name ^ ": as in Tests.v: " ^ show_kinds (kinds o_prove r)) (kinds o_prove r = Stdlib.Ok e)
+  in
+  let pr = Kind.Proved and rf = Kind.Refuted in
+  expect "p and twice from 2 ≤ len a" (check_prog prove MUser dA (sp_pp 2) pp) [ pr; pr; pr; pr; pr ];
+  expect "p and twice from 1 ≤ len a" (check_prog prove MUser dA (sp_pp 1) pp) [ pr; pr; pr; rf; pr ];
+  expect "drain" (check_prog prove MUser dA sp_drain [ drain_def ]) [ pr; pr; pr ];
+  expect "a client of drain" (check_client prove MUser dA sp_drain [ drain_def ] cl_drain) [ pr ];
+  expect "loop.0 with gh.a" (check_prog prove MTrans dA (sp_ghost "gh.a") [ loop0_def; f_def ]) [ pr; pr; pr; pr; pr; pr ];
   (* Refused before any obligation, with the strings of Tests.v. *)
   List.iter
     (fun (name, m, sp, p, e) ->
@@ -473,22 +469,22 @@ let n_rtables = List.map n_rtable
 let compare_program (name, w0) =
   let w = number w0 in
   let w' = N.number (n_wprog w0) in
-  same (name ^ ": the numbered program") (n_wprog w) (fun () -> w');
-  same (name ^ ": main_Rs") (n_rtable (main_Rs w)) (fun () -> N.main_Rs w');
-  same (name ^ ": proc_Rs") (n_rtables (List.map (proc_Rs w) w.w_procs)) (fun () -> List.map (N.proc_Rs w') w'.N.w_procs);
-  same (name ^ ": known") (let k, rs = known w.w_procs w.w_delta w.w_pre w.w_main in (n_formulas k, n_rtable rs))
+  same T.wprog (name ^ ": the numbered program") (n_wprog w) (fun () -> w');
+  same T.rtable (name ^ ": main_Rs") (n_rtable (main_Rs w)) (fun () -> N.main_Rs w');
+  same T.(list rtable) (name ^ ": proc_Rs") (n_rtables (List.map (proc_Rs w) w.w_procs)) (fun () -> List.map (N.proc_Rs w') w'.N.w_procs);
+  same T.known (name ^ ": known") (let k, rs = known w.w_procs w.w_delta w.w_pre w.w_main in (n_formulas k, n_rtable rs))
     (fun () -> N.known w'.N.w_procs w'.N.w_delta w'.N.w_pre w'.N.w_main);
-  same (name ^ ": vc_obligations") (n_obligations (vc_obligations w)) (fun () -> N.vc_obligations w');
-  same (name ^ ": vc_obligations without R") (n_obligations (vc_obligations_with false w)) (fun () ->
+  same T.obligations (name ^ ": vc_obligations") (n_obligations (vc_obligations w)) (fun () -> N.vc_obligations w');
+  same T.obligations (name ^ ": vc_obligations without R") (n_obligations (vc_obligations_with false w)) (fun () ->
       N.vc_obligations_with false w');
-  same (name ^ ": translate") (n_translate (translate w)) (fun () -> N.translate w');
-  same (name ^ ": trans_obligations") (n_obligations (trans_obligations w)) (fun () -> N.trans_obligations w');
-  same (name ^ ": trace_of") (n_trace (trace_of w0)) (fun () -> N.trace_of (n_wprog w0));
-  same (name ^ ": vc_mods_ok") (vc_mods_ok w) (fun () -> N.vc_mods_ok w');
-  same (name ^ ": conds_pure") (prog_all conds_pure w) (fun () -> N.prog_all N.conds_pure w');
-  same_result (name ^ ": translation_ok") (translation_ok w) (fun () -> N.translation_ok w') units;
-  same_result (name ^ ": source_ok") (source_ok w) (fun () -> N.source_ok w') units;
-  same_result (name ^ ": program_ok") (program_ok w) (fun () -> N.program_ok w') units;
+  same T.translation (name ^ ": translate") (n_translate (translate w)) (fun () -> N.translate w');
+  same T.obligations (name ^ ": trans_obligations") (n_obligations (trans_obligations w)) (fun () -> N.trans_obligations w');
+  same T.trace (name ^ ": trace_of") (n_trace (trace_of w0)) (fun () -> N.trace_of (n_wprog w0));
+  same T.bool (name ^ ": vc_mods_ok") (vc_mods_ok w) (fun () -> N.vc_mods_ok w');
+  same T.bool (name ^ ": conds_pure") (prog_all conds_pure w) (fun () -> N.prog_all N.conds_pure w');
+  same_result T.unit (name ^ ": translation_ok") (translation_ok w) (fun () -> N.translation_ok w') Fun.id;
+  same_result T.unit (name ^ ": source_ok") (source_ok w) (fun () -> N.source_ok w') Fun.id;
+  same_result T.unit (name ^ ": program_ok") (program_ok w) (fun () -> N.program_ok w') Fun.id;
   (* The checks: with every oracle; check_triple and check_procs with
      prove. *)
   all_oracles
@@ -501,7 +497,7 @@ let compare_program (name, w0) =
   (* Algorithm 2 on the translation, in translation mode, both oracles. *)
   let (sp, p), cl = translate w in
   let sp', p', cl' = (n_hspec sp, n_prog p, n_client cl) in
-  same (name ^ ": mods_ok of the translation") (mods_ok sp p) (fun () -> N.mods_ok sp' p');
+  same T.bool (name ^ ": mods_ok of the translation") (mods_ok sp p) (fun () -> N.mods_ok sp' p');
   both_oracles
     { each =
         (fun o ->
@@ -521,9 +517,9 @@ let () =
 let () =
   let expect name o w0 e =
     let r = check_program o.xo w0 in
-    check (name ^ ": " ^ o.o_name ^ " as in Tests.v: " ^ String.concat " " (kinds o r)) (kinds o r = e)
+    check (name ^ ": " ^ o.o_name ^ " as in Tests.v: " ^ show_kinds (kinds o r)) (kinds o r = Stdlib.Ok e)
   in
-  let pr = "Proved" and rf = "Refuted" and un = "Unknown" in
+  let pr = Kind.Proved and rf = Kind.Refuted and un = Kind.Unknown in
   expect "read" o_prove (read_prog read_pre read_post) [ pr; pr ];
   expect "read without 0 < len a" o_prove (read_prog [] read_post) [ rf; pr ];
   expect "call behind p_pop" o_prove (call_prog p_pop [ FEq (TLen "a", c 2) ] (FEq (TLen "a", c 1))) [ pr; pr; pr; pr ];
@@ -539,19 +535,19 @@ let () =
   expect "if i = n then skip else x := a[i]" o_neq (neq_prog neq_pre) [ pr ];
   expect "if i = n …, without i ≤ n" o_neq (neq_prog (firstn 2 neq_pre)) [ rf ];
   expect "mult" o_prove mult_prog [ pr; pr; un ];
-  expect "mult" o_lemma mult_prog [ pr; pr; "lemma mult_valid" ];
-  expect "mult" o_lemma_neq mult_prog [ pr; pr; "lemma mult_valid" ];
+  expect "mult" o_lemma mult_prog [ pr; pr; Kind.Lemma "mult_valid" ];
+  expect "mult" o_lemma_neq mult_prog [ pr; pr; Kind.Lemma "mult_valid" ];
   check "the native table: the obligations of mult, natively"
     (match natively "the obligations of mult" (fun () -> N.vc_obligations (N.number (n_wprog mult_prog))) with
      | Some obs -> List.map (fun e -> e.N.lm_ob) ntable = obs && List.for_all (fun e -> e.N.lm_name = "mult_valid") ntable
      | None -> false);
-  same "mult_obligations" (n_obligations mult_obligations) (fun () -> N.vc_obligations (N.number (n_wprog mult_prog)))
+  same T.obligations "mult_obligations" (n_obligations mult_obligations) (fun () -> N.vc_obligations (N.number (n_wprog mult_prog)))
 
 (* Known called directly (Tests.v): [false] recorded after an empty
    loop; nested loops. *)
 let () =
   let kn name procs delta k c' =
-    same ("known: " ^ name) (let k', rs = known procs delta k c' in (n_formulas k', n_rtable rs)) (fun () ->
+    same T.known ("known: " ^ name) (let k', rs = known procs delta k c' in (n_formulas k', n_rtable rs)) (fun () ->
         N.known (List.map n_wproc procs) (n_tenv delta) (n_formulas k) (n_cmd c'))
   in
   kn "while i < i inv false" [] [ ("i", TyInt) ] [] (CWhile ("cl.0", "loop.0", WLt (WVar "i", WVar "i"), ffalse, CSkip));
@@ -574,9 +570,9 @@ let () =
       check (name ^ ": refused with " ^ e ^ ": " ^ x_err xr) (x_err xr = e);
       let w = number w0 in
       let w' = N.number (n_wprog w0) in
-      same (name ^ ": vc_obligations") (n_obligations (vc_obligations w)) (fun () -> N.vc_obligations w');
-      same (name ^ ": translate") (n_translate (translate w)) (fun () -> N.translate w');
-      same (name ^ ": trans_obligations") (n_obligations (trans_obligations w)) (fun () -> N.trans_obligations w'))
+      same T.obligations (name ^ ": vc_obligations") (n_obligations (vc_obligations w)) (fun () -> N.vc_obligations w');
+      same T.translation (name ^ ": translate") (n_translate (translate w)) (fun () -> N.translate w');
+      same T.obligations (name ^ ": trans_obligations") (n_obligations (trans_obligations w)) (fun () -> N.trans_obligations w'))
     [ ("a read in a condition", wprog dAI [] [] (CIf (WLt (get "a" (WNum (z 0)), WNum (z 1)), CSkip, CSkip)) ftrue,
        "a read in a condition");
       ("a read in the condition of a loop", wprog dAI [] [] (while_ (WLt (WVar "i", get "a" (WNum (z 0)))) ftrue CSkip) ftrue,
@@ -654,8 +650,8 @@ let () =
   List.iter
     (fun (name, o) ->
       let o' = n_obligation o in
-      same (name ^ ": neq_parts") (n_obligations (neq_parts o)) (fun () -> N.neq_parts o');
-      same (name ^ ": lookup") (Option.map n_lemma (lookup mult_table o)) (fun () -> N.lookup ntable o');
+      same T.obligations (name ^ ": neq_parts") (n_obligations (neq_parts o)) (fun () -> N.neq_parts o');
+      same T.(option lemma) (name ^ ": lookup") (Option.map n_lemma (lookup mult_table o)) (fun () -> N.lookup ntable o');
       all_oracles
         { each =
             (fun orc ->
@@ -664,11 +660,11 @@ let () =
                 (natively name (fun () -> orc.no o'))) })
     obs;
   let expect name orc o e = check (name ^ ": " ^ orc.o_name ^ " as in Tests.v") (orc.xk (orc.xo o) = e) in
-  expect "a ≠ b, a = b ⊢ false" o_prove neq_ab "Unknown";
-  expect "a ≠ b, a = b ⊢ false" o_neq neq_ab "Proved";
+  expect "a ≠ b, a = b ⊢ false" o_prove neq_ab Kind.Unknown;
+  expect "a ≠ b, a = b ⊢ false" o_neq neq_ab Kind.Proved;
   check "a ≠ b, a = b ⊢ false: two certificates" (match neq_oracle prove neq_ab with Proved cs -> List.length cs = 2 | _ -> false);
   check "two disequalities: four parts" (List.length (neq_parts neq_two) = 4);
-  expect "the short form of mult" o_lemma mult_short "Unknown";
+  expect "the short form of mult" o_lemma mult_short Kind.Unknown;
   check "the short form of mult: in no entry" (lookup mult_table mult_short = None);
   check "the table: three entries" (List.map (fun e -> e.lm_name) mult_table = [ "mult_valid"; "mult_valid"; "mult_valid" ])
 
@@ -683,15 +679,15 @@ let compare_states name h (ms : cmodel list) =
       let tag = Printf.sprintf "%s: the state of counter-model %d" name i in
       let h' = n_htriple h in
       let s = state_of_cmodel h m in
-      same tag (n_hstate s) (fun () -> N.state_of_cmodel h' (n_cmodel m));
-      same (tag ^ ": hadm") (hadm h s) (fun () -> N.hadm h' (n_hstate s));
+      same T.hstate tag (n_hstate s) (fun () -> N.state_of_cmodel h' (n_cmodel m));
+      same T.bool (tag ^ ": hadm") (hadm h s) (fun () -> N.hadm h' (n_hstate s));
       List.iteri
         (fun j p ->
-          same (Printf.sprintf "%s: precondition %d there" tag j) (pevalb no_kappa (hval s) p) (fun () ->
+          same T.bool (Printf.sprintf "%s: precondition %d there" tag j) (pevalb no_kappa (hval s) p) (fun () ->
               N.hsat (n_hstate s) (n_formula p)))
         (h.h_pre @ [ h.h_post ]);
-      same (tag ^ ": the run") (n_hanswer (hrun h.h_cmd s)) (fun () -> N.hrun h'.N.h_cmd (n_hstate s));
-      same (tag ^ ": the run of the numbered command") (n_hanswer (hrun (hnumber h).h_cmd s)) (fun () ->
+      same T.hanswer (tag ^ ": the run") (n_hanswer (hrun h.h_cmd s)) (fun () -> N.hrun h'.N.h_cmd (n_hstate s));
+      same T.hanswer (tag ^ ": the run of the numbered command") (n_hanswer (hrun (hnumber h).h_cmd s)) (fun () ->
           N.hrun (N.hnumber h').N.h_cmd (n_hstate s)))
     ms
 
@@ -706,16 +702,16 @@ let () =
     (fun (name, h) ->
       let hn = hnumber h in
       let h' = n_htriple h in
-      same (name ^ ": hnumber") (n_htriple hn) (fun () -> N.hnumber h');
-      same_result (name ^ ": ty_heap") (ty_heap hn) (fun () -> N.ty_heap (N.hnumber h')) units;
+      same T.htriple (name ^ ": hnumber") (n_htriple hn) (fun () -> N.hnumber h');
+      same_result T.unit (name ^ ": ty_heap") (ty_heap hn) (fun () -> N.ty_heap (N.hnumber h')) Fun.id;
       check (name ^ ": typed: " ^ x_err (ty_heap hn)) (x_ok (ty_heap hn));
       let k = hwp client_scope hn.h_cmd (WGoal (LResult client_scope, hn.h_post)) in
       let k' () = N.hwp N.client_scope (N.hnumber h').N.h_cmd (N.WGoal (N.LResult N.client_scope, n_formula hn.h_post)) in
-      same (name ^ ": hwp") (n_wpf k) k';
+      same T.wpf (name ^ ": hwp") (n_wpf k) k';
       List.iter
-        (fun b -> same (name ^ ": aliases of " ^ b) (aliases b k) (fun () -> N.aliases b (k' ())))
+        (fun b -> same T.strs (name ^ ": aliases of " ^ b) (aliases b k) (fun () -> N.aliases b (k' ())))
         h.h_addrs;
-      same (name ^ ": heap_obligations") (n_obligations (heap_obligations hn)) (fun () -> N.heap_obligations (N.hnumber h'));
+      same T.obligations (name ^ ": heap_obligations") (n_obligations (heap_obligations hn)) (fun () -> N.heap_obligations (N.hnumber h'));
       both_oracles
         { each =
             (fun o ->
@@ -729,9 +725,9 @@ let () =
   (* The outcomes of Tests.v. *)
   let expect name o h e =
     let r = check_heap o.xo h in
-    check (name ^ ": " ^ o.o_name ^ " as in Tests.v: " ^ String.concat " " (kinds o r)) (kinds o r = e)
+    check (name ^ ": " ^ o.o_name ^ " as in Tests.v: " ^ show_kinds (kinds o r)) (kinds o r = Stdlib.Ok e)
   in
-  let pr = "Proved" and rf = "Refuted" and un = "Unknown" in
+  let pr = Kind.Proved and rf = Kind.Refuted and un = Kind.Unknown in
   expect "pop_safe" o_prove pop_safe [ pr; pr; un; pr ];
   expect "pop_safe" o_neq pop_safe [ pr; pr; pr; pr ];
   expect "pop_alias" o_neq pop_alias [ pr; pr; rf; pr ];
@@ -749,7 +745,7 @@ let () =
   List.iteri
     (fun i (cmd, s, e) ->
       let r = hrun cmd s in
-      same (Printf.sprintf "run %d" i) (n_hanswer r) (fun () -> N.hrun (n_cmd cmd) (n_hstate s));
+      same T.hanswer (Printf.sprintf "run %d" i) (n_hanswer r) (fun () -> N.hrun (n_cmd cmd) (n_hstate s));
       check (Printf.sprintf "run %d as in Tests.v" i) (r = e))
     [ (pop_cmd, hst [ ("n", 0); ("x", 0); ("a", 1); ("b", 2) ] [ (1, [ 5; 6; 7 ]); (2, [ 8 ]) ],
        HDone (hst [ ("n", 3); ("x", 7); ("a", 1); ("b", 2) ] [ (1, [ 5; 6; 7 ]); (2, []) ]));
@@ -770,7 +766,7 @@ let () =
     (fun i (h, e) ->
       let name = Printf.sprintf "heap refusal %d (%s)" i e in
       let xr = ty_heap (hnumber h) in
-      same_result (name ^ ": ty_heap") xr (fun () -> N.ty_heap (N.hnumber (n_htriple h))) units;
+      same_result T.unit (name ^ ": ty_heap") xr (fun () -> N.ty_heap (N.hnumber (n_htriple h))) Fun.id;
       check (name ^ ": as in Tests.v: " ^ x_err xr) (x_err xr = e);
       compare_checked (name ^ ": check_heap") o_prove (check_heap prove h) (fun () -> N.check_heap N.prove (n_htriple h)))
     [ (htriple_of (while_ (WLt (WVar "n", WNum (z 0))) ftrue CSkip), "a loop in the heap variant");
@@ -790,7 +786,7 @@ let () =
       (htriple [ "n" ] [ "a" ] [] (CIf (WLt (WVar "n", WNum (z 0)), CSkip, CPop "n")) ftrue, "not an address name: n") ];
   List.iter
     (fun (name, h) ->
-      same_result (name ^ ": ty_heap") (ty_heap (hnumber h)) (fun () -> N.ty_heap (N.hnumber (n_htriple h))) units;
+      same_result T.unit (name ^ ": ty_heap") (ty_heap (hnumber h)) (fun () -> N.ty_heap (N.hnumber (n_htriple h))) Fun.id;
       check (name ^ ": typed as in Tests.v") (x_ok (ty_heap (hnumber h))))
     [ ("an address name as an integer",
        htriple_of (CSeq (CSet ("a", WNum (z 0), WVar "b"), CIf (WEq (WVar "a", WVar "b"), CSkip, CPop "b"))));
@@ -801,9 +797,9 @@ let () =
 let () =
   List.iter
     (fun ((name, i, kx, kn) as d) ->
-      check (Printf.sprintf "%s: obligation %d: the divergence %s / %s occurs" name i kx kn) (List.mem d !diverged))
+      check
+        (Printf.sprintf "%s: obligation %d: the divergence %s / %s occurs" name i (Kind.to_string kx) (Kind.to_string kn))
+        (List.mem d !diverged))
     divergences
 
-let () =
-  Printf.printf "native reference: %d checks, %d failures\n" !checks !failures;
-  if !failures > 0 then exit 1
+let () = summary "native reference"

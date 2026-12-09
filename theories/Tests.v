@@ -264,24 +264,25 @@ Definition hc_gh (G : list (string * ty)) : hcontract := mkHC G [] ftrue [].
 
 Definition loop0 : fundef := mkFun "loop.0" [] TyUnit (ERet AUnit).
 
-Definition caller (f : string) (gs : list string) : fundef :=
+Definition caller (f : string) (gs : list garg) : fundef :=
   mkFun f [] TyUnit (ECall "cl.0" "loop.0" [] gs (ERet AUnit)).
 
 Definition sp_gh : hspec := [("loop.0", hc_gh [("gh.a", TyArr)]); ("loop.1", hc_gh [("gh.a", TyArr)])].
 
 (** The ghost arguments match the ghost parameters of the callee in
     number and type: [old.y] of the procedure itself, or its own ghost
-    parameter [gh.y]. *)
+    parameter [gh.y].  Any other name is no ghost argument by its type
+    ([garg]). *)
 Example ghost_args :
   map (fun d => typed_prog MTrans dA sp_gh [loop0; d])
-    [caller "f" ["old.a"]; caller "f" []; caller "f" ["old.a"; "old.a"]; caller "f" ["old.x"];
-     caller "f" ["gh.a"]; caller "f" ["a"]; caller "loop.1" ["gh.a"]; caller "loop.1" ["old.a"]]
-  = [true; false; false; false; false; false; true; true].
+    [caller "f" [GOld "a"]; caller "f" []; caller "f" [GOld "a"; GOld "a"]; caller "f" [GOld "x"];
+     caller "f" [GGh "a"]; caller "loop.1" [GGh "a"]; caller "loop.1" [GOld "a"]]
+  = [true; false; false; false; false; true; true].
 Proof. vm_compute. reflexivity. Qed.
 
 (** [old.y] is no argument outside a procedure. *)
 Example ghost_client :
-  typed_client MTrans dA sp_gh [loop0] (mkClient [] (ECall "cl.0" "loop.0" [] ["old.a"] (ERet AUnit)) ftrue)
+  typed_client MTrans dA sp_gh [loop0] (mkClient [] (ECall "cl.0" "loop.0" [] [GOld "a"] (ERet AUnit)) ftrue)
   = false.
 Proof. vm_compute. reflexivity. Qed.
 
@@ -339,7 +340,7 @@ Proof. reflexivity. Qed.
 
 (** Ghost arguments are not run. *)
 Example run_ghosts_skipped :
-  evalFuel 10 pp σ0 [] (ECall "r" "p" [] ["old.a"; "gh.x"] (ERet "r"))
+  evalFuel 10 pp σ0 [] (ECall "r" "p" [] [GOld "a"; GGh "x"] (ERet "r"))
   = evalFuel 10 pp σ0 [] (lcall "r" "p" [] (ERet "r")).
 Proof. reflexivity. Qed.
 
@@ -498,10 +499,10 @@ Definition sp_loop : hspec :=
 
 (** [f] pops [a] and calls [loop.0] with [old.a]; [loop.1] calls it with
     its own [gh.a]. *)
-Definition ghost_caller (f : string) (g : string) : fundef :=
+Definition ghost_caller (f : string) (g : garg) : fundef :=
   mkFun f [] TyUnit (lread "t" "a" (lpop "u" "t" (lwrite "a" "u" (ECall "cl.0" "loop.0" [] [g] (ERet AUnit))))).
 
-Definition ghost_prog : prog := [loop0; ghost_caller "f" "old.a"; ghost_caller "loop.1" "gh.a"].
+Definition ghost_prog : prog := [loop0; ghost_caller "f" (GOld "a"); ghost_caller "loop.1" (GGh "a")].
 
 Example ghost_prog_typed : typed_prog MTrans dA sp_loop ghost_prog = true.
 Proof. vm_compute. reflexivity. Qed.
@@ -511,7 +512,7 @@ Proof. vm_compute. reflexivity. Qed.
 Example ghost_goals :
   map (fun fd => map ob_goal (gen ghost_prog sp_loop dA (fd_name fd) [] []
                                 (hc_pre (hcontract_of sp_loop (fd_name fd))) (fd_body fd) ftrue))
-      [ghost_caller "f" "old.a"; ghost_caller "loop.1" "gh.a"]
+      [ghost_caller "f" (GOld "a"); ghost_caller "loop.1" (GGh "a")]
   = [[FLt (TConst 0) (TLen "t"); FEq (TLen "u") (TLen "a")];
      [FLt (TConst 0) (TLen "t"); FEq (TLen "u") (TLen "gh.a")]].
 Proof. vm_compute. reflexivity. Qed.
@@ -632,10 +633,10 @@ Definition loop0_def : fundef :=
   mkFun "loop.0" [] TyUnit
     (lread "t" "a" (llength "n" "t"
       (ifc CLt (num 0) "n"
-         (lpop "u" "t" (lwrite "a" "u" (ECall "cl.1" "loop.0" [] ["gh.a"] (ERet AUnit))))
+         (lpop "u" "t" (lwrite "a" "u" (ECall "cl.1" "loop.0" [] [GGh "a"] (ERet AUnit))))
          (ERet AUnit)))).
 
-Definition f_def : fundef := mkFun "f" [] TyUnit (ECall "cl.0" "loop.0" [] ["old.a"] (ERet AUnit)).
+Definition f_def : fundef := mkFun "f" [] TyUnit (ECall "cl.0" "loop.0" [] [GOld "a"] (ERet AUnit)).
 
 Definition bound (g : string) : formula := FLe (TLen "a") (TLen g).
 
@@ -1060,11 +1061,11 @@ Example drain_translation :
   ([("loop.0", mkHC [("gh.a", TyArr); ("gh.x", TyInt)]
                  [FLe (TLen "a") (TLen "gh.a"); FEq (TVar "x") (TVar "gh.x")]
                  (FAnd (FLe (TLen "a") (TLen "gh.a")) (FNot (FLt (TConst 0) (TLen "a")))) ["a"])],
-   [ECall "cl.0" "loop.0" [] ["old.a"; "old.x"] (ERet AUnit);
+   [ECall "cl.0" "loop.0" [] [GOld "a"; GOld "x"] (ERet AUnit);
     ERead "tmp.0" "a" (EPrim "tmp.1" PLength [AVar "tmp.0"]
       (EIf (CCmp CLt (ANum 0) "tmp.1")
         (ERead "tmp.2" "a" (EPrim "tmp.3" PPop [AVar "tmp.2"] (EWrite "a" "tmp.3"
-          (ECall "cl.0" "loop.0" [] ["gh.a"; "gh.x"] (ERet AUnit)))))
+          (ECall "cl.0" "loop.0" [] [GGh "a"; GGh "x"] (ERet AUnit)))))
         (ERet AUnit)))]).
 Proof. vm_compute. reflexivity. Qed.
 
@@ -1098,17 +1099,17 @@ Example nested_ghosts :
   ([("f", [], []);
     ("loop.0", [("gh.a", TyArr)], [FLe (TLen "a") (TLen "gh.a")]);
     ("loop.1", [("gh.a", TyArr)], [FLe (TConst 0) (TVar "i"); FLe (TLen "a") (TLen "gh.a"); FLt (TConst 0) (TLen "a")])],
-   [ECall "cl.0" "loop.0" [] ["old.a"] (ERet AUnit);
+   [ECall "cl.0" "loop.0" [] [GOld "a"] (ERet AUnit);
     ERead "tmp.0" "a" (EPrim "tmp.1" PLength [AVar "tmp.0"]
       (EIf (CCmp CLt (ANum 0) "tmp.1")
-        (EWrite "i" (ANum 0) (ECall "cl.1" "loop.1" [] ["gh.a"]
+        (EWrite "i" (ANum 0) (ECall "cl.1" "loop.1" [] [GGh "a"]
           (ERead "tmp.2" "a" (EPrim "tmp.3" PPop [AVar "tmp.2"] (EWrite "a" "tmp.3"
-            (ECall "cl.0" "loop.0" [] ["gh.a"] (ERet AUnit)))))))
+            (ECall "cl.0" "loop.0" [] [GGh "a"] (ERet AUnit)))))))
         (ERet AUnit)));
     ERead "tmp.0" "i"
       (EIf (CCmp CLt "tmp.0" (ANum 2))
         (ERead "tmp.1" "i" (EPrim "tmp.2" PAdd [AVar "tmp.1"; ANum 1] (EWrite "i" "tmp.2"
-          (ECall "cl.1" "loop.1" [] ["gh.a"] (ERet AUnit)))))
+          (ECall "cl.1" "loop.1" [] [GGh "a"] (ERet AUnit)))))
         (ERet AUnit))]).
 Proof. vm_compute. reflexivity. Qed.
 

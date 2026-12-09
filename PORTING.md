@@ -108,15 +108,16 @@ result compiles, so the files keep their names.
 | `extraction/pretty.ml` | liquid-refinement-types, `extraction/pretty.ml` | `4f92ec0` | the printers of terms, formulas, obligations, certificates, counter-models, verdicts, wp and weakening verbatim, except that a comparison or a connective under `¬` is put in parentheses and an empty name in a label is not printed; new: WHILE commands and programs, ANF with `read`, `write` and ghost arguments, Hoare contracts, verdicts after the split of disequalities and with a table of lemmas, stores, `stuck` with its four reasons, triples and states of the heap |
 | `extraction/demos.ml`, `extraction/regress.ml` | liquid-refinement-types, the same files | `4f92ec0` | the helpers `header`, `section`, `report`, `report_short`, `infer_report`, the comparison of the demonstrations with the expected output and the frame of the checks verbatim or nearly; the four demonstrations of lecture 10 and their checks are new |
 | `reference/Makefile` | liquid-refinement-types, `reference/Makefile` | `4f92ec0` | the variables `EXTRACTED` and `REFERENCE_BUILT`, the targets and the flags of warnings as there; `liquid_native.ml` and `smt.ml` are compiled from the submodule into `_build/native`, never copied; the extract is `hoare.ml`; no `smttest` |
-| `reference/bridge.ml`, `reference/diff.ml`, `reference/smtcheck.ml` | liquid-refinement-types, the same files | `4f92ec0` | the translation of terms and formulas, the frame of the checks and the comparison of verdicts by their evidence as there; new: the translation of labels, WHILE programs, programs with a state, contracts and triples of the heap, the examples and the inputs of `Tests.v`, the comparisons of lecture 10, the list of the known divergences of the two solvers of lecture 9 |
+| `reference/bridge.ml`, `reference/diff.ml`, `reference/smtcheck.ml` | liquid-refinement-types, the same files | `4f92ec0` | the translation of terms and formulas and the comparison of verdicts by their evidence as there; new: the translation of labels, WHILE programs, programs with a state, contracts and triples of the heap, the comparisons of lecture 10, the list of the known divergences of the two solvers of lecture 9; the examples and the inputs of `Tests.v` are in `reference/examples.ml`, the frame of the checks in `reference/harness.ml` |
+| `reference/harness.ml` | liquid-refinement-types, `reference/diff.ml` and `reference/smtcheck.ml` | `4f92ec0` | the frame of the checks of both (the counts, `check`, `natively`, `same_result`) as there, in one module; new: the kinds of verdicts as a variant, not strings, and printers of native values (formulas and labels by `smt.ml` of lecture 9) that show, for a comparison that fails, where the two values first differ, and printers by constructors for two values that print alike |
 
 `reference/native_std.ml`, `reference/native_anf.ml`,
 `reference/native_while.ml`, `reference/native_translate.ml`,
 `reference/native_vc.ml`, `reference/native_oracle.ml` and
 `reference/native_heap.ml`, the native reference, are new, written by hand
 after the files of `theories/`; they use the logic and the solver of
-`reference/liquid_native.ml` of the submodule, compiled as they are, and `reference/smtcheck.ml` uses
-`reference/smt.ml` of the submodule the same way.
+`reference/liquid_native.ml` of the submodule, compiled as they are, and `reference/harness.ml`
+(its printers) and `reference/smtcheck.ml` use `reference/smt.ml` of the submodule the same way.
 
 ## Taken as a pattern only
 

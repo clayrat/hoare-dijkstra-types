@@ -2,7 +2,7 @@
    smt.ml of lecture 9 (the translation of an obligation into SMT-LIB,
    the runs, the reader of the answers), compiled from the submodule.
 
-   Every obligation of the examples of bridge.ml — algorithm 1 with and
+   Every obligation of the examples of examples.ml — algorithm 1 with and
    without R on the WHILE programs, algorithm 2 on their translations,
    the programs and clients with a state checked by algorithm 2
    directly, the heap triples — is written in SMT-LIB into _build/smt
@@ -34,16 +34,9 @@ open Hoare
 module N = Bridge.N
 module L = Liquid_native
 open Bridge
+open Examples
+open Harness
 
-let failures = ref 0
-let checks = ref 0
-
-let check name b =
-  incr checks;
-  if not b then begin incr failures; Printf.printf "FAIL %s\n" name end
-
-let kind = function Proved _ -> "Proved" | Refuted _ -> "Refuted" | Unknown _ -> "Unknown"
-let nkind = function N.Proved _ -> "Proved" | N.Refuted _ -> "Refuted" | N.Unknown _ -> "Unknown"
 let answer = function Smt.Unsat -> "unsat" | Smt.Sat _ -> "sat" | Smt.Unknown why -> "unknown (" ^ why ^ ")"
 let short = function Smt.Unsat -> "unsat" | Smt.Sat _ -> "sat" | Smt.Unknown _ -> "unknown"
 
@@ -92,7 +85,7 @@ let all =
   @ List.concat_map (fun (n, h) -> tagged ("the heap triple " ^ n) (checked (check_heap prove h))) heap_triples
 
 (* The first occurrence of every obligation. *)
-let distinct l =
+let first_occurrences l =
   let rec go seen = function
     | [] -> []
     | (n, ob) :: rest -> if List.mem ob seen then go seen rest else (n, ob) :: go (ob :: seen) rest
@@ -108,7 +101,7 @@ let () = if not (Sys.file_exists dir) then Sys.mkdir dir 0o755
    kept in [file]. *)
 let compare_one file tag ob =
   let ob' = n_obligation ob in
-  let kx = kind (prove ob) and kn = nkind (N.prove ob') in
+  let kx = kind_x (prove ob) and kn = kind_n (N.prove ob') in
   let answers = List.map (fun (sv : Smt.solver) -> (sv, Smt.check sv ~file ob')) solvers in
   List.iter
     (fun ((sv : Smt.solver), a) ->
@@ -116,8 +109,8 @@ let compare_one file tag ob =
       List.iter
         (fun (side, k) ->
           match (k, a) with
-          | "Proved", Smt.Unsat | "Refuted", Smt.Sat _ | "Unknown", _ -> ()
-          | _ -> check (tag ^ ": " ^ k ^ " for " ^ side ^ ", " ^ answer a) false)
+          | (Kind.Proved | Kind.Lemma _), Smt.Unsat | Kind.Refuted, Smt.Sat _ | Kind.Unknown, _ -> ()
+          | _ -> check (tag ^ ": " ^ Kind.to_string k ^ " for " ^ side ^ ", " ^ answer a) false)
         [ ("the extract", kx); ("the native solver", kn) ];
       match a with
       | Smt.Sat m ->
@@ -125,7 +118,7 @@ let compare_one file tag ob =
           check (tag ^ ": its model falsifies it for the extract") (check_counter (x_cmodel m) ob)
       | Smt.Unsat | Smt.Unknown _ -> ())
     answers;
-  (if kx = "Unknown" || kn = "Unknown" then
+  (if kx = Kind.Unknown || kn = Kind.Unknown then
      match answers with
      | (_, a0) :: rest ->
          List.iter
@@ -136,7 +129,7 @@ let compare_one file tag ob =
   (kx, kn, answers)
 
 let () =
-  let obs = distinct all in
+  let obs = first_occurrences all in
   let proved = ref 0 and refuted = ref 0 and undecided = ref [] in
   List.iteri
     (fun i (n, ob) ->
@@ -144,8 +137,8 @@ let () =
       let ob' = n_obligation ob in
       let tag = Printf.sprintf "%s: %s [%s]" n (Smt.label ob'.L.ob_label) file in
       match compare_one file tag ob with
-      | "Proved", "Proved", _ -> incr proved
-      | "Refuted", "Refuted", _ -> incr refuted
+      | Kind.Proved, Kind.Proved, _ -> incr proved
+      | Kind.Refuted, Kind.Refuted, _ -> incr refuted
       | kx, kn, answers -> undecided := (tag, ob', kx, kn, answers) :: !undecided)
     obs;
   let names = String.concat " and " (List.map (fun (sv : Smt.solver) -> sv.name) solvers) in
@@ -155,7 +148,7 @@ let () =
   Printf.printf "  Unknown to either: %d (extract / native)\n" (List.length !undecided);
   List.iter
     (fun (tag, ob', kx, kn, answers) ->
-      Printf.printf "    %s: %s / %s\n      %s\n" tag kx kn (Smt.show ob'.L.ob_goal);
+      Printf.printf "    %s: %s / %s\n      %s\n" tag (Kind.to_string kx) (Kind.to_string kn) (Smt.show ob'.L.ob_goal);
       List.iter (fun ((sv : Smt.solver), a) -> Printf.printf "      %s: %s\n" sv.name (answer a)) answers)
     (List.rev !undecided)
 
@@ -199,6 +192,4 @@ let () =
         [ ("demonstration 3 by algorithm 1", check_program oracle mult_prog);
           ("demonstration 3 by algorithm 2 on the translation", check_prog oracle MTrans w.w_delta sp p) ])
     solvers;
-  Printf.printf "%s: %d checks, %d failures\n" (String.concat ", " (List.map (fun (sv : Smt.solver) -> sv.name) solvers))
-    !checks !failures;
-  if !failures > 0 then exit 1
+  summary (String.concat ", " (List.map (fun (sv : Smt.solver) -> sv.name) solvers))

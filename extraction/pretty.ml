@@ -242,8 +242,11 @@ let prim_app p args =
   | PPop, [ a ] -> "pop " ^ atom a
   | _ -> prim_name p ^ "(" ^ String.concat ", " (List.map atom args) ^ ")"
 
+let garg = function GOld y -> "old." ^ y | GGh y -> "gh." ^ y
+
 let call_app f args ghosts =
-  String.concat " " (f :: List.map atom args) ^ (match ghosts with [] -> "" | gs -> " {" ^ String.concat ", " gs ^ "}")
+  String.concat " " (f :: List.map atom args)
+  ^ (match ghosts with [] -> "" | gs -> " {" ^ String.concat ", " (List.map garg gs) ^ "}")
 
 let rec expr ind e =
   let pad = String.make ind ' ' in
